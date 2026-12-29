@@ -1,7 +1,7 @@
 //! Les captures affichées. Demandées au fil des projets quand on les voit pour la première fois,
 //! gardées tant qu'elles servent.
 
-use crate::worker::Slot;
+use crate::snapshot::Slot;
 use egui::{Context, TextureHandle, TextureOptions};
 use std::{collections::HashMap, sync::Arc};
 

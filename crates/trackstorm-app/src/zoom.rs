@@ -72,7 +72,6 @@ pub fn show(ui: &Ui, cx: &mut Cx<'_>, screen: Rect) {
                 .text(room.center(), at, text, font, Color32::WHITE);
         }
         ui.set_opacity(open);
-        let white = Color32::from_gray(240);
         let y = screen.bottom() - 40.0;
         let button = Button::new(cx.tr("app.close"), Look::Plain);
         let width = button.width(ui) + 10.0;
@@ -81,7 +80,7 @@ pub fn show(ui: &Ui, cx: &mut Cx<'_>, screen: Rect) {
             ui.painter(),
             &zoom.caption,
             font,
-            white,
+            theme::OVER_VEIL,
             screen.width() - 200.0,
         );
         let total = text.size().x + 16.0 + width;
@@ -91,10 +90,14 @@ pub fn show(ui: &Ui, cx: &mut Cx<'_>, screen: Rect) {
         let label = cx.tr("app.close");
         let response = widgets::area(ui, rect, id.with("close"), label);
         ui.painter().rect_filled(rect, 8, Color32::WHITE);
-        let ink = Color32::from_rgb(21, 22, 26);
         let at = egui::Align2::CENTER_CENTER;
-        ui.painter()
-            .text(rect.center(), at, label, theme::medium(13.0), ink);
+        ui.painter().text(
+            rect.center(),
+            at,
+            label,
+            theme::medium(13.0),
+            theme::VEIL_BUTTON_INK,
+        );
         widgets::focus_ring(ui, &response, 8);
         close |= response.clicked();
     });

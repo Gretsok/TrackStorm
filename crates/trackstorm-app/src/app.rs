@@ -891,6 +891,14 @@ impl TrackStorm {
     }
 
     fn main(ui: &mut Ui, cx: &mut Cx<'_>, projects: &[ProjectState], place: Place, rect: Rect) {
+        let on_a_board = projects
+            .iter()
+            .any(|p| place == Place::Project(p.slot) && p.view.tab == Tab::Board);
+        if !on_a_board {
+            // Quitter le Kanban en tenant une carte y renonce : au retour, elle tomberait là où
+            // passe la souris.
+            cx.screen.held = None;
+        }
         let project = match place {
             Place::Inbox => return inbox::show(ui, cx, projects),
             Place::Home => return home::show(ui, cx, projects.is_empty()),

@@ -524,6 +524,20 @@ fn a_card_is_dropped_only_where_a_gesture_leads() {
     app.settle();
     assert!(!app.has("Fermer la tâche"));
     assert_eq!(app.stored(), before);
+
+    // Changer de vue en la tenant y renonce aussi : au retour, elle ne tombe pas sous la souris.
+    app.carry(from, to);
+    let press = |app: &mut App, key| {
+        app.harness.key_press_modifiers(Modifiers::COMMAND, key);
+        app.settle();
+    };
+    press(&mut app, Key::Num1);
+    app.harness.drop_at(to);
+    app.settle();
+    press(&mut app, Key::Num2);
+    app.settle();
+    assert!(!app.has("Fermer la tâche"));
+    assert_eq!(app.stored(), before);
 }
 
 #[test]

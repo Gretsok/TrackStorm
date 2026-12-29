@@ -15,8 +15,7 @@ use std::{
 use trackstorm_core::{Actor, Command, Event, Millis, Refusal, RequestId, Seq, TaskId};
 use trackstorm_store::{EventFilter, ExecuteError, Location, Store, StoreError};
 
-/// Un projet du menu, pour toute la vie de la fenêtre.
-pub type Slot = u64;
+pub use crate::snapshot::Slot;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {

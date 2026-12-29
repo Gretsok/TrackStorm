@@ -202,7 +202,7 @@ fn card(
     // Rapporté au tableau : un défilement ne fait pas glisser les cartes.
     let corner = ui.min_rect().min.to_vec2();
     let response = widgets::area(ui, real, base.with("open"), &task.title).interact(Sense::drag());
-    if response.drag_started()
+    if response.drag_started_by(egui::PointerButton::Primary)
         && let Some(press) = ui.input(|i| i.pointer.press_origin())
     {
         cx.screen.held = Some(Held {

@@ -4,6 +4,9 @@
 use std::{collections::HashMap, sync::Arc};
 use trackstorm_core::{Author, Event, EventBody, Image, Project, TaskId};
 
+/// Un projet du menu, pour toute la vie de la fenêtre.
+pub type Slot = u64;
+
 /// Une capture et l'événement où elle est née.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shot {

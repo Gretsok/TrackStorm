@@ -199,6 +199,11 @@ impl Palette {
     }
 }
 
+/// Sur le voile sombre d'une capture en grand, le même dans les deux thèmes.
+pub const OVER_VEIL: Color32 = Color32::from_gray(240);
+/// Le mot d'un bouton blanc posé sur ce voile.
+pub const VEIL_BUTTON_INK: Color32 = Color32::from_rgb(21, 22, 26);
+
 pub const RADIUS_CONTROL: u8 = 8;
 pub const RADIUS_SURFACE: u8 = 12;
 
