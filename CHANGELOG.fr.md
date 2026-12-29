@@ -7,8 +7,18 @@ suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de
 
 ## [Non publié]
 
+### Changements
+
+- **Les IA racontent leur travail pendant qu'elles le font.** Elles attendaient souvent la fin pour tout
+  dire d'un coup. TrackStorm leur demande maintenant, au moment où elles prennent une tâche, des
+  nouvelles à la fin de chaque étape, et chaque point vérifié dès qu'il l'est.
+
 ### Corrections
 
+- Un agent qui ajoute une précision après avoir soumis son travail reste affiché comme son responsable,
+  et non comme simple contributeur.
+- Un agent peut ajouter un point à vérifier sans devoir se justifier. Sa demande était refusée la première
+  fois.
 - Un agent qui aide sur la tâche d'un autre n'est plus affiché « Sans tâche ».
 - Une tâche soumise ou terminée n'indique plus par où continuer.
 

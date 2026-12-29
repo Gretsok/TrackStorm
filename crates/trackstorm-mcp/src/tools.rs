@@ -12,6 +12,11 @@ use trackstorm_core::*;
 use trackstorm_i18n::Lang;
 use trackstorm_store::EventFilter;
 
+/// Dit au moment où l'IA se met au travail : la consigne générale, lue bien avant, ne suffit pas.
+const FOLLOWED: &str = "People follow this task live and see only what you write here. Send a \
+    task_note as soon as each step ends, not one at the end: what you found, a first version that \
+    runs (with a screenshot if it can be seen), a criterion verified (with its evidence), a problem \
+    met.";
 const BLOCKED: &str = "The task is blocked until a person answers. Ask the user now, in the chat \
     too, then stop working on it or take another ready task. The answer will be in task_get.";
 const IN_REVIEW: &str = "Submitted. A person must now validate it in TrackStorm: tell the user. \
@@ -392,7 +397,9 @@ fn claim(desk: &mut Desk, args: &args::Claim) -> Reply {
             reason: args.reason.clone(),
         },
     })?;
-    show(desk, task, false)
+    let mut shown = show(desk, task, false)?;
+    shown["next"] = FOLLOWED.into();
+    Ok(shown)
 }
 
 fn evidence(all: &[args::Evidence]) -> Vec<NewEvidence> {
