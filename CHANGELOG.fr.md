@@ -7,14 +7,13 @@ suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de
 
 ## [Non publié]
 
-### Changements
+## [0.1.1] - 2026-12-29
+
+### Corrections
 
 - **Les IA racontent leur travail pendant qu'elles le font.** Elles attendaient souvent la fin pour tout
   dire d'un coup. TrackStorm leur demande maintenant, au moment où elles prennent une tâche, des
   nouvelles à la fin de chaque étape, et chaque point vérifié dès qu'il l'est.
-
-### Corrections
-
 - Un agent qui ajoute une précision après avoir soumis son travail reste affiché comme son responsable,
   et non comme simple contributeur.
 - Un agent peut ajouter un point à vérifier sans devoir se justifier. Sa demande était refusée la première
@@ -47,5 +46,6 @@ suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de
   tout son historique.
 - **Une ligne de commande** pour les mêmes gestes, et pour copier ou restaurer un projet.
 
-[Non publié]: https://github.com/Gretsok/TrackStorm/compare/v0.1.0...HEAD
+[Non publié]: https://github.com/Gretsok/TrackStorm/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/Gretsok/TrackStorm/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Gretsok/TrackStorm/releases/tag/v0.1.0
