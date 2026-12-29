@@ -140,7 +140,7 @@ finalité ont leur réponse à l'écran.
 ## 8 · Publication
 - [x] README en français et en anglais, images produites par l'application
 - [x] Notes de version dans les deux langues, `cargo xtask` pour les contrôler
-- [~] Dépôt GitHub, branches protégées
+- [x] Dépôt GitHub, branches protégées
 - [ ] Version 0.1.0 téléchargée et lancée depuis GitHub
 - [ ] Versions signées (Windows, macOS)
 
