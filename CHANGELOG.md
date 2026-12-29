@@ -13,6 +13,10 @@ Every change that matters to TrackStorm users, newest first. The format follows
 - **AIs tell their work while they do it.** They often waited until the end to say everything at once.
   TrackStorm now asks them, when they take a task, for news at the end of each step, and for each
   criterion as soon as it is verified.
+- **A click no longer approves the wrong task.** In "Waiting for you", when someone else's answer arrived
+  at the moment of the click, the list moved up and the click could land on "Approve" for another task.
+  Right after such a change, a click no longer decides anything. With the keyboard, Enter no longer moves
+  on to the next task either.
 - An agent that adds a detail after submitting its work is still shown as its owner, not as a mere
   contributor.
 - An agent can add a criterion without having to justify itself. Its request used to be refused the first
