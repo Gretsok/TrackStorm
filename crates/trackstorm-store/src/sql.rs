@@ -368,10 +368,21 @@ impl Connection {
     /// WAL (lecteurs et écrivain ne se bloquent pas), `synchronous = NORMAL`, clés étrangères, et
     /// octets libérés effacés : un texte retiré ne doit pas rester lisible dans le fichier.
     pub(crate) fn configure_sqlite(&mut self) -> Result<()> {
-        self.execute_script(
-            "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; \
-             PRAGMA secure_delete = ON;",
-        )
+        // Pour passer en WAL, SQLite n'attend pas son tour : il renonce dès qu'un autre programme
+        // écrit, ou fait le même changement.
+        let start = Instant::now();
+        loop {
+            let done = self.execute_script(
+                "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; \
+                 PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;",
+            );
+            match done {
+                Err(error) if error.is_busy() && start.elapsed() < SQLITE_BUSY_TIMEOUT => {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                done => return done,
+            }
+        }
     }
 
     pub(crate) fn dialect(&self) -> Dialect {
