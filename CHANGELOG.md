@@ -23,6 +23,8 @@ Every change that matters to TrackStorm users, newest first. The format follows
   time.
 - An agent that helps on someone else's task is no longer shown as having no task.
 - A submitted or finished task no longer says where to resume.
+- Creating or opening a new project while another program is using it no longer fails: TrackStorm waits its
+  turn.
 
 ## [0.1.0] - 2026-12-29
 

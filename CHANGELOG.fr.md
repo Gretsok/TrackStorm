@@ -24,6 +24,8 @@ suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de
   fois.
 - Un agent qui aide sur la tâche d'un autre n'est plus affiché « Sans tâche ».
 - Une tâche soumise ou terminée n'indique plus par où continuer.
+- Créer ou ouvrir un projet neuf pendant qu'un autre programme s'en sert n'échoue plus : TrackStorm attend
+  son tour.
 
 ## [0.1.0] - 2026-12-29
 
