@@ -1,0 +1,44 @@
+[package]
+name = "trackstorm-app"
+description = "Application de bureau"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Heure locale seulement : les dates du projet restent en temps universel.
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+directories.workspace = true
+eframe.workspace = true
+egui.workspace = true
+image.workspace = true
+rfd.workspace = true
+serde.workspace = true
+sys-locale = "0.3"
+toml.workspace = true
+trackstorm-core.workspace = true
+trackstorm-i18n.workspace = true
+trackstorm-image.workspace = true
+trackstorm-sound.workspace = true
+trackstorm-store.workspace = true
+trackstorm-text.workspace = true
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = { version = "0.1.34", default-features = false }
+
+[dev-dependencies]
+egui_kittest.workspace = true
+tempfile.workspace = true
+
+[lib]
+name = "trackstorm_app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "trackstorm"
+path = "src/main.rs"

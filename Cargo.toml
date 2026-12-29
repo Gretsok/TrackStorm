@@ -1,0 +1,66 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+repository = "https://github.com/Gretsok/TrackStorm"
+publish = false
+
+# Format des données de la dernière version publiée : un correctif ne doit jamais le changer
+# (`cargo xtask`).
+[workspace.metadata.trackstorm]
+format = 1
+
+[workspace.dependencies]
+trackstorm-core = { path = "crates/trackstorm-core" }
+trackstorm-i18n = { path = "crates/trackstorm-i18n" }
+trackstorm-image = { path = "crates/trackstorm-image" }
+trackstorm-sound = { path = "crates/trackstorm-sound" }
+trackstorm-store = { path = "crates/trackstorm-store" }
+trackstorm-text = { path = "crates/trackstorm-text" }
+
+clap = { version = "4.6", features = ["derive"] }
+cpal = "0.17"
+directories = "6"
+eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "links", "system_fonts", "wayland", "wgpu", "x11"] }
+egui = "0.38.1"
+# Partager un périphérique graphique entre les tests.
+egui-wgpu = { version = "0.38.1", default-features = false }
+egui_kittest = { version = "0.38.1", features = ["wgpu", "snapshot", "eframe"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+native-tls = "0.2"
+postgres = "0.19"
+postgres-native-tls = "0.5"
+proptest = "1.12"
+rfd = "0.18"
+rmcp = { version = "3.15", default-features = false, features = ["server", "transport-io"] }
+rusqlite = { version = "0.44", features = ["bundled", "hooks", "limits"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["rt"] }
+toml = "1"
+uuid = { version = "1", features = ["v7", "serde"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+# Dépendances optimisées même en debug : l'interface reste fluide en développement.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

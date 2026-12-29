@@ -1,0 +1,319 @@
+//! L'application complète dans un harnais, sur de vraies bases SQLite temporaires.
+#![allow(dead_code, reason = "each test file uses its own part")]
+
+pub mod demo;
+mod gpu;
+
+use chrono::FixedOffset;
+use egui::accesskit::Role;
+use egui_kittest::{
+    Harness, Node,
+    kittest::{NodeT, Queryable},
+};
+use std::{
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+use trackstorm_app::{
+    app::{Services, TrackStorm},
+    files::Files,
+    settings::{SavedLocation, SavedProject, Settings, SoundChoice, ThemeChoice},
+    when::Zone,
+    worker::Timing,
+};
+use trackstorm_core::{Actor, Command, Event, Millis, Project};
+use trackstorm_i18n::Lang;
+use trackstorm_sound::{Cue, Sound, SoundOutput};
+use trackstorm_store::{EventFilter, Location, Store};
+
+/// Lundi 28 décembre 2026, 21 h 44 min 20 s en temps universel : loin d'un changement de minute.
+pub const NOW: Millis = 1_798_494_260_000;
+
+/// Dialogues de fichiers simulés : rendent le chemin préparé par le test.
+#[derive(Clone, Default)]
+pub struct FakeFiles(pub Arc<Mutex<Option<PathBuf>>>);
+
+impl Files for FakeFiles {
+    fn pick(&mut self, _: &str, _: &eframe::Frame) -> Option<PathBuf> {
+        self.0.lock().unwrap().take()
+    }
+    fn save(&mut self, _: &str, _: &str, _: &eframe::Frame) -> Option<PathBuf> {
+        self.0.lock().unwrap().take()
+    }
+}
+
+/// Retient ce qui aurait été entendu : jamais de vrai son pendant les tests.
+#[derive(Clone, Default)]
+pub struct Recorder(Arc<Mutex<Vec<Sound>>>);
+
+impl SoundOutput for Recorder {
+    fn play(&self, sound: Sound) {
+        self.0.lock().unwrap().push(sound);
+    }
+    fn set_volume(&self, _: u8) {}
+}
+
+pub struct Options {
+    pub lang: Lang,
+    pub theme: ThemeChoice,
+    pub size: [f32; 2],
+    pub settings: Settings,
+    /// Le projet d'exemple ; sinon l'accueil.
+    pub demo: bool,
+    /// Tâches ajoutées au projet d'exemple, pour mesurer.
+    pub extra: usize,
+    /// Pixels par point.
+    pub scale: f32,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            lang: Lang::Fr,
+            theme: ThemeChoice::Light,
+            size: [1320.0, 820.0],
+            settings: Settings {
+                reduced_motion: true,
+                ..Settings::default()
+            },
+            demo: true,
+            extra: 0,
+            scale: 1.0,
+        }
+    }
+}
+
+pub struct App {
+    pub harness: Harness<'static, TrackStorm>,
+    pub dir: tempfile::TempDir,
+    pub files: FakeFiles,
+    pub sounds: Recorder,
+    shift: Millis,
+}
+
+fn machine_time() -> Millis {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    Millis::try_from(now.as_millis()).unwrap()
+}
+
+impl App {
+    pub fn new(options: Options) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let settings_path = dir.path().join("settings.toml");
+        let path = dir.path().join("Boulangerie.trackstorm");
+        let mut settings = Settings {
+            lang: Some(options.lang),
+            theme: options.theme,
+            user: Some("Ana".into()),
+            sound: SoundChoice::All,
+            ..options.settings
+        };
+        if options.demo {
+            demo::create(&path, NOW, options.lang != Lang::Fr);
+            if options.extra > 0 {
+                demo::fill(&path, NOW, options.extra);
+            }
+            settings.projects.insert(
+                0,
+                SavedProject {
+                    name: "Boulangerie".into(),
+                    location: SavedLocation::File { path },
+                    view: settings
+                        .projects
+                        .first()
+                        .map(|p| p.view.clone())
+                        .unwrap_or_default(),
+                },
+            );
+            settings.projects.truncate(1);
+        }
+        settings.save(&settings_path).unwrap();
+        let shift = NOW - machine_time();
+        let files = FakeFiles::default();
+        let sounds = Recorder::default();
+        let services = Services {
+            settings_path: Some(settings_path),
+            clock: Box::new(move || machine_time() + shift),
+            zone: Zone::Fixed(FixedOffset::east_opt(3600).unwrap()),
+            sound: Box::new(sounds.clone()),
+            files: Box::new(files.clone()),
+            timing: Timing {
+                attentive: Duration::from_millis(20),
+                idle: Duration::from_millis(20),
+                retry: Duration::from_millis(50),
+                clock_shift: shift,
+            },
+            user: "Ana".into(),
+            server: Some("trackstorm-mcp".into()),
+        };
+        let theme = match options.theme {
+            ThemeChoice::Dark => egui::Theme::Dark,
+            _ => egui::Theme::Light,
+        };
+        let harness = Harness::builder()
+            .with_size(options.size)
+            .with_pixels_per_point(options.scale)
+            .with_step_dt(0.01)
+            .with_max_steps(600)
+            .with_theme(theme)
+            .renderer(gpu::renderer())
+            .build_eframe(move |cc| TrackStorm::new(&cc.egui_ctx, services, None));
+        let mut app = Self {
+            harness,
+            dir,
+            files,
+            sounds,
+            shift,
+        };
+        if options.demo {
+            app.until("Projet ouvert", |app| {
+                app.harness.query_all_by_role(Role::CheckBox).count() > 5
+            });
+        }
+        app.settle();
+        app
+    }
+
+    pub fn path(&self) -> PathBuf {
+        self.dir.path().join("Boulangerie.trackstorm")
+    }
+
+    pub fn ctx(&self) -> egui::Context {
+        self.harness.ctx.clone()
+    }
+
+    /// Une image à la fois, le temps que la base réponde.
+    #[track_caller]
+    pub fn until(&mut self, what: &str, done: impl Fn(&Self) -> bool) {
+        let start = Instant::now();
+        while !done(self) {
+            assert!(
+                start.elapsed() < Duration::from_secs(30),
+                "toujours pas : {what}"
+            );
+            std::thread::sleep(Duration::from_millis(3));
+            self.harness.step();
+        }
+    }
+
+    /// Laisse finir les mouvements, les lectures et les écritures en cours.
+    pub fn settle(&mut self) {
+        for _ in 0..12 {
+            std::thread::sleep(Duration::from_millis(4));
+            self.harness.step();
+        }
+        self.harness.run();
+        while self.harness.state().is_waiting() {
+            std::thread::sleep(Duration::from_millis(3));
+            self.harness.step();
+        }
+        self.harness.run();
+    }
+
+    /// Tout élément dont le nom est exactement celui-ci.
+    #[track_caller]
+    pub fn node<'a>(&'a self, name: &'a str) -> Node<'a> {
+        let mut nodes = self
+            .harness
+            .query_all_by(move |n| n.label().as_deref() == Some(name) && n.role() != Role::Label);
+        nodes
+            .next()
+            .unwrap_or_else(|| panic!("introuvable : {name}\n{}", self.names()))
+    }
+
+    pub fn has(&self, text: &str) -> bool {
+        let mut nodes = self.harness.query_all_by(|n| {
+            n.label().is_some_and(|l| l.contains(text))
+                || n.value().is_some_and(|v| v.contains(text))
+        });
+        nodes.next().is_some()
+    }
+
+    /// Ce qu'un lecteur d'écran trouve dans la fenêtre.
+    pub fn names(&self) -> String {
+        let nodes = self.harness.query_all_by(|_| true);
+        let lines = nodes.filter_map(|n| {
+            let n = n.accesskit_node();
+            Some(format!("{:?} « {} »", n.role(), n.label()?))
+        });
+        lines.collect::<Vec<_>>().join("\n")
+    }
+
+    #[track_caller]
+    pub fn click(&mut self, name: &str) {
+        self.node(name).click();
+        self.settle();
+    }
+
+    /// Fait défiler jusqu'à cet élément.
+    #[track_caller]
+    pub fn reach(&mut self, name: &str) {
+        self.node(name).scroll_to_me();
+        self.settle();
+    }
+
+    #[track_caller]
+    pub fn write(&mut self, name: &str, text: &str) {
+        self.node(name).focus();
+        self.harness.step();
+        self.node(name).type_text(text);
+        self.settle();
+    }
+
+    pub fn press(&mut self, key: egui::Key) {
+        self.harness.key_press(key);
+        self.settle();
+    }
+
+    pub fn take_cues(&mut self) -> Vec<Cue> {
+        std::mem::take(&mut *self.sounds.0.lock().unwrap())
+            .into_iter()
+            .map(|s| s.cue)
+            .collect()
+    }
+
+    /// Un autre programme, sur le même projet et à la même heure.
+    pub fn store(&self) -> Store {
+        self.store_at(&self.path())
+    }
+
+    pub fn store_at(&self, path: &Path) -> Store {
+        let mut store = Store::open(&Location::Sqlite(path.to_owned())).unwrap();
+        store.shift_clock(self.shift);
+        store.refresh().unwrap();
+        store
+    }
+
+    /// Ce qui est vraiment sur le disque.
+    pub fn stored(&self) -> Project {
+        self.store().project().clone()
+    }
+
+    pub fn last_event(&self) -> Event {
+        let filter = EventFilter {
+            limit: i64::MAX,
+            ..EventFilter::default()
+        };
+        self.store().events(&filter).unwrap().pop().unwrap()
+    }
+
+    /// L'agent qui porte ce nom fait quelque chose de son côté.
+    pub fn agent(&self, label: &str, command: &Command) {
+        let mut store = self.store();
+        let sessions = &store.project().sessions;
+        let session = sessions.values().find(|s| s.label == label).unwrap().id;
+        store
+            .execute(&Actor::Agent(session), command, None)
+            .unwrap();
+    }
+
+    #[track_caller]
+    pub fn snapshot(&mut self, name: &str) {
+        self.settle();
+        // Le pointeur au milieu d'un écran y laisserait un survol.
+        self.harness.event(egui::Event::PointerGone);
+        self.settle();
+        self.harness.snapshot(name);
+    }
+}

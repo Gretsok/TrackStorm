@@ -1,0 +1,18 @@
+[package]
+name = "trackstorm-image"
+description = "Contrôle et réduit une capture avant de la ranger dans un projet"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+image.workspace = true
+trackstorm-core.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

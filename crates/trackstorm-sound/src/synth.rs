@@ -1,0 +1,229 @@
+//! Calcul des sons. Fonction pure : mêmes paramètres, mêmes échantillons.
+
+use crate::{
+    Sound,
+    score::{VOICING, semitones},
+};
+use std::f32::consts::TAU;
+
+/// Une façon de jouer le même son. Comme une main qui ne tape jamais deux fois pareil : la hauteur
+/// ne suffit pas, l'éclat et la durée changent aussi.
+pub(crate) struct Variant {
+    /// Désaccord, en centièmes de demi-ton.
+    cents: f32,
+    /// Durée, rapportée à la normale.
+    length: f32,
+    /// Niveau des harmoniques et du souffle, rapporté à la normale.
+    brightness: f32,
+    level: f32,
+}
+
+const fn variant(cents: f32, length: f32, brightness: f32, level: f32) -> Variant {
+    Variant {
+        cents,
+        length,
+        brightness,
+        level,
+    }
+}
+
+pub(crate) const VARIANTS: [Variant; 6] = [
+    variant(0.0, 1.0, 1.0, 1.0),
+    variant(-38.0, 1.12, 0.6, 0.96),
+    variant(24.0, 0.88, 1.2, 0.9),
+    variant(-16.0, 0.94, 0.8, 0.86),
+    variant(42.0, 0.84, 0.7, 0.94),
+    variant(-55.0, 1.08, 1.1, 0.9),
+];
+
+const LONGEST: f32 = 3.4;
+/// Extinction finale : couper une résonance net ferait un clic.
+const FADE: f32 = 0.06;
+/// Niveau sous lequel on n'entend plus rien.
+const FLOOR: f32 = 1e-4;
+
+/// Son en mono, à son niveau normal : `gain` et `pan` se règlent au mélange. `variant` choisit la
+/// façon de le jouer.
+pub(crate) fn render(sound: Sound, variant: usize, rate: u32) -> Vec<f32> {
+    let notes = sound.cue.notes(sound.steps);
+    let voicing = &VOICING;
+    let variant = &VARIANTS[variant % VARIANTS.len()];
+    let length = voicing.length * variant.length;
+    let rate = rate as f32;
+    let tail = notes
+        .iter()
+        .map(|n| n.delay + n.decay * length * 7.0)
+        .fold(0.0, f32::max);
+    let len = (rate * (tail.min(LONGEST) + 0.09)).ceil() as usize;
+    let mut out = vec![0.0f32; len];
+    let detune = (variant.cents / 1200.0 + semitones(sound.degree) / 12.0).exp2();
+    for note in notes {
+        let start = ((note.delay * rate) as usize).min(len);
+        let decay = note.decay * length;
+        let gain = note.gain * variant.level;
+        for (rank, &(ratio, level, span)) in voicing.partials.iter().enumerate() {
+            let level = if rank == 0 {
+                level
+            } else {
+                level * variant.brightness
+            };
+            let target = note.hertz * ratio * detune;
+            // Au-delà de la moitié de la fréquence d'échantillonnage, la note se replierait.
+            if target >= rate * 0.45 {
+                continue;
+            }
+            let glide = if note.from < 1.0 {
+                voicing.rise
+            } else {
+                voicing.fall
+            };
+            let from = note.from.powf(glide);
+            let mut phase = 0.0f32;
+            for (i, sample) in out[start..].iter_mut().enumerate() {
+                let t = i as f32 / rate;
+                let envelope = (t / voicing.attack).min(1.0) * (-t / (decay * span)).exp();
+                if t > 0.01 && envelope < FLOOR {
+                    break;
+                }
+                let hertz = target * (1.0 + (from - 1.0) * (-t / 0.018).exp());
+                phase = (phase + hertz / rate).fract();
+                *sample += (TAU * phase).sin() * gain * level * envelope;
+            }
+        }
+        add_breath(
+            &mut out[start..],
+            gain * note.breath * voicing.breath * variant.brightness,
+            decay,
+            voicing.cutoff,
+            rate,
+        );
+    }
+    add_reflections(&mut out, rate);
+    out
+}
+
+/// Souffle filtré de l'attaque.
+fn add_breath(out: &mut [f32], gain: f32, decay: f32, cutoff: f32, rate: f32) {
+    if gain <= 0.0 {
+        return;
+    }
+    let smoothing = 1.0 - (-TAU * cutoff / rate).exp();
+    let mut seed = 0x9E37_79B9u32;
+    let mut low = 0.0;
+    for (i, sample) in out.iter_mut().enumerate() {
+        let t = i as f32 / rate;
+        let envelope = (t / 0.001).min(1.0) * (-t / (0.012 + decay * 0.18)).exp();
+        if t > 0.01 && envelope < FLOOR {
+            break;
+        }
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let white = seed as f32 / u32::MAX as f32 * 2.0 - 1.0;
+        low += smoothing * (white - low);
+        *sample += low * gain * envelope * 1.6;
+    }
+}
+
+/// Deux réflexions sourdes : le son semble posé dans une petite pièce, et non dans l'oreille.
+fn add_reflections(out: &mut [f32], rate: f32) {
+    let dry = out.to_vec();
+    let (near, far) = ((0.023 * rate) as usize, (0.037 * rate) as usize);
+    let back = |i: usize, delay: usize| i.checked_sub(delay).map_or(0.0, |i| dry[i]);
+    let mut low = 0.0;
+    let last = out.len().saturating_sub(1);
+    for (i, sample) in out.iter_mut().enumerate() {
+        low += 0.35 * (back(i, near) * 0.16 + back(i, far) * 0.11 - low);
+        let fade = ((last - i) as f32 / (FADE * rate)).min(1.0);
+        *sample = (*sample + low).tanh() * fade;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::score::{Cue, STEP};
+
+    const RATES: [u32; 3] = [16_000, 44_100, 48_000];
+
+    fn peak(samples: &[f32]) -> f32 {
+        samples.iter().fold(0.0, |m, s| m.max(s.abs()))
+    }
+
+    fn each(mut check: impl FnMut(Cue, u32, &[f32])) {
+        for cue in Cue::ALL {
+            for rate in RATES {
+                for steps in [0, 6] {
+                    let sound = Sound {
+                        degree: 4,
+                        ..Sound::new(cue).with_steps(steps)
+                    };
+                    check(cue, rate, &render(sound, 2, rate));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_sound_is_audible_and_never_saturates() {
+        each(|cue, rate, s| {
+            let peak = peak(s);
+            assert!(s.iter().all(|v| v.is_finite()));
+            assert!((0.01..0.9).contains(&peak), "{cue:?} {rate}: {peak}");
+        });
+    }
+
+    #[test]
+    fn sounds_start_and_end_without_a_click() {
+        each(|cue, rate, s| {
+            assert!(s[0].abs() < 0.05, "{cue:?} {rate}: {}", s[0]);
+            assert!(s[s.len() - 1].abs() < 1e-3, "{cue:?} {rate}");
+        });
+    }
+
+    #[test]
+    fn sounds_are_short() {
+        for cue in Cue::ALL {
+            let sound = render(Sound::new(cue), 0, 48_000);
+            // On juge ce qui s'entend, pas la fin de la résonance.
+            let floor = peak(&sound) * 0.05;
+            let heard = sound.iter().rposition(|s| s.abs() > floor).unwrap_or(0);
+            let seconds = heard as f32 / 48_000.0;
+            assert!(seconds < 1.2, "{cue:?}: {seconds} s");
+        }
+    }
+
+    #[test]
+    fn the_sound_heard_all_the_time_is_the_quietest() {
+        let level = |cue| peak(&render(Sound::new(cue), 0, 48_000));
+        for cue in Cue::ALL.into_iter().filter(|c| *c != Cue::Press) {
+            assert!(level(cue) > level(Cue::Press) * 1.3, "{cue:?}");
+        }
+        // Ce qui attend une personne s'entend mieux qu'une simple nouvelle.
+        for cue in [Cue::Call, Cue::Stopped] {
+            assert!(level(cue) > level(Cue::News) * 2.0, "{cue:?}");
+        }
+    }
+
+    #[test]
+    fn each_checked_point_adds_a_note_before_the_chord() {
+        let of = |steps| render(Sound::new(Cue::Approve).with_steps(steps), 0, 48_000).len();
+        let step = (STEP * 48_000.0) as usize;
+        assert!(of(3).abs_diff(of(0) + 3 * step) < 4);
+        assert_eq!(of(40), of(6), "une longue liste ne fait pas une rafale");
+        let press = |steps| render(Sound::new(Cue::Press).with_steps(steps), 0, 48_000);
+        assert_eq!(press(3), press(0));
+    }
+
+    #[test]
+    fn repeats_change_the_pitch() {
+        let of = |variant, degree| {
+            let press = Sound {
+                degree,
+                ..Sound::new(Cue::Press)
+            };
+            render(press, variant, 48_000)
+        };
+        assert_ne!(of(0, 0), of(1, 0));
+        assert_ne!(of(0, 0), of(0, 1));
+        assert_eq!(of(0, 0), of(0, 0));
+    }
+}

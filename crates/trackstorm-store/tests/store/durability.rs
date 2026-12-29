@@ -1,0 +1,134 @@
+//! Fichiers qui ne sont pas des projets, abîmés, hostiles ou d'une autre version.
+
+use crate::fixture::*;
+use trackstorm_core::*;
+use trackstorm_store::{Location, Store, StoreError};
+
+fn tamper(place: &Place, sql: &str) {
+    let db = rusqlite::Connection::open(&place.url).unwrap();
+    db.execute_batch(sql).unwrap();
+}
+
+#[test]
+fn only_a_project_is_opened_and_nothing_is_overwritten() {
+    let place = sqlite();
+    assert!(matches!(
+        Store::open(&place.location),
+        Err(StoreError::NotAProject)
+    ));
+    assert!(!std::path::Path::new(&place.url).exists());
+    std::fs::write(&place.url, "Mes notes, pas un projet. ".repeat(100)).unwrap();
+    assert!(matches!(
+        Store::open(&place.location),
+        Err(StoreError::NotAProject)
+    ));
+    let error = Store::create(&place.location, "X", "X", "", "Léa").unwrap_err();
+    assert!(format!("{error:?}").contains("AlreadyExists"));
+    let content = std::fs::read_to_string(&place.url).unwrap();
+    assert!(content.starts_with("Mes notes"));
+}
+
+#[test]
+fn a_database_of_another_program_is_not_a_project() {
+    let place = sqlite();
+    tamper(&place, "CREATE TABLE schema_version (version INTEGER)");
+    assert!(matches!(
+        Store::open(&place.location),
+        Err(StoreError::NotAProject)
+    ));
+}
+
+#[test]
+fn a_newer_format_is_refused_even_while_open() {
+    let place = sqlite();
+    let mut store = create(&place);
+    tamper(&place, "UPDATE schema_version SET version = 99");
+    assert!(matches!(
+        store.refresh(),
+        Err(StoreError::NewerSchema { found: 99 })
+    ));
+    let result = store.execute(&lea(), &Command::CreateTasks(vec![new_task("X")]), None);
+    assert!(format!("{result:?}").contains("NewerSchema"));
+    drop(store);
+    assert!(matches!(
+        Store::open(&place.location),
+        Err(StoreError::NewerSchema { .. })
+    ));
+}
+
+#[test]
+fn hostile_schemas_and_contents_are_refused() {
+    for sql in [
+        "CREATE TRIGGER t AFTER INSERT ON events BEGIN DELETE FROM events; END",
+        "CREATE TABLE extra (x TEXT)",
+        "UPDATE tasks SET status = 'done'",
+        "UPDATE tasks SET parent_id = id",
+        "UPDATE project SET next_task = 1",
+        "UPDATE tasks SET created_by = 'robot'",
+        "UPDATE tasks SET resume_point = '{}'",
+        "UPDATE tasks SET title = x'00'",
+    ] {
+        let place = sqlite();
+        let mut store = create(&place);
+        create_task(&mut store, &lea(), new_task("Relais"));
+        drop(store);
+        tamper(&place, sql);
+        let opened = Store::open(&place.location);
+        assert!(matches!(opened, Err(StoreError::Corrupt(_))), "{sql}");
+    }
+}
+
+#[test]
+fn a_read_only_project_cannot_be_written() {
+    for place in places() {
+        create(&place);
+        let mut store = Store::open_read_only(&place.location).unwrap();
+        let result = store.execute(&lea(), &Command::CreateTasks(vec![new_task("X")]), None);
+        assert!(format!("{result:?}").contains("ReadOnly"));
+        store.refresh().unwrap();
+    }
+}
+
+#[test]
+fn a_store_can_live_in_another_thread() {
+    fn assert_send<T: Send>() {}
+    assert_send::<Store>();
+    assert_send::<Location>();
+}
+
+/// Un vrai projet du format 1, écrit par la version qui le créait.
+#[test]
+fn a_project_of_the_first_format_is_updated_without_loss() {
+    let place = sqlite();
+    let old = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/data/format-1.trackstorm"
+    );
+    std::fs::copy(old, &place.url).unwrap();
+    assert!(matches!(
+        Store::open(&place.location),
+        Err(StoreError::OutdatedSchema { found: 1 })
+    ));
+    let copy = place.url.clone() + ".copie";
+    Store::backup(&place.location, copy.as_ref()).unwrap();
+
+    Store::upgrade_format(&place.location).unwrap();
+    let mut store = Store::open(&place.location).unwrap();
+    let project = store.project();
+    let task = project.task_by_number(1).unwrap();
+    assert_eq!(task.title, "Conserver la file");
+    assert_eq!((task.group.as_str(), task.progress()), ("", (0, 2)));
+    assert_eq!(project.next_image, 1);
+    let decision = task.last_decision.as_ref().unwrap();
+    assert_eq!(decision.text, "Un fichier par message");
+    let task = task.id;
+    run(&mut store, &lea(), report(task, "L'écran", b"image"));
+    assert!(store.image(1).unwrap().is_some());
+
+    // La sauvegarde, elle, est restée à l'ancien format.
+    let copy = Location::Sqlite(copy.into());
+    assert!(matches!(
+        Store::open(&copy),
+        Err(StoreError::OutdatedSchema { found: 1 })
+    ));
+}
