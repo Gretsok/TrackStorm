@@ -8,6 +8,11 @@ Every change that matters to TrackStorm users, newest first. The format follows
 
 ### Added
 
+- **TrackStorm updates from its own window.** When a new version comes out, it offers it at the bottom of the
+  menu; you install it in one click and it is used the next time you open TrackStorm. “TrackStorm versions”,
+  in the settings, shows the installed ones, lets you go back to an older one and turn off the daily search.
+  For this, download the new launcher once, then connect your AI again: the address of `trackstorm-mcp`
+  changes one last time.
 - **If TrackStorm crashes, it says so the next time it starts.** It shows the log of what happened and can
   open a GitHub page, already filled in, to report it. Nothing is sent on its own: the log stays on your
   computer, without project names or locations, but the message of a crash may quote some. The latest logs

@@ -172,6 +172,12 @@ pub fn unavailable(ui: &mut Ui, cx: &mut Cx<'_>, project: &ProjectState) {
                         cx.push(Action::Retry(slot));
                     }
                 }
+                if *problem == Problem::TooNew && cx.versions.is_available() {
+                    let label = cx.tr("versions.title");
+                    if Button::new(label, Look::Edged).big().show(ui).clicked() {
+                        cx.push(Action::ShowVersions);
+                    }
+                }
                 let label = cx.tr("app.remove_from_list");
                 if Button::new(label, Look::Plain).big().show(ui).clicked() {
                     cx.push(Action::RemoveProject(slot));

@@ -29,6 +29,8 @@ mod sidebar;
 pub mod snapshot;
 mod state;
 pub mod theme;
+pub mod versions;
+mod versions_view;
 pub mod when;
 mod widgets;
 pub mod worker;
@@ -37,7 +39,10 @@ mod zoom;
 use app::{Services, TrackStorm};
 use journal::{Crash, Journal};
 use settings::Settings;
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 /// La première fois : toutes les colonnes du tableau y tiennent.
 pub const WINDOW: [f32; 2] = [1480.0, 900.0];
@@ -50,6 +55,9 @@ pub fn run(project: Option<PathBuf>) -> eframe::Result {
     let folder = journal.as_ref().and_then(|j| j.path().parent());
     services.journals = folder.map(Path::to_owned);
     services.crash = crash;
+    services.server = versions::launcher_server();
+    let versions = versions::LauncherVersions::from_env();
+    services.versions = versions.map(|v| Arc::new(v) as Arc<dyn versions::VersionSource>);
     let settings = services.settings_path.as_deref().map(Settings::load);
     let settings = settings.unwrap_or_default();
     let lang = settings.lang();

@@ -385,7 +385,9 @@ Sur le modèle d'ArchiBald : interface egui, règles sans entrée ni sortie, bas
 | `trackstorm-text` | Dit les refus et les événements en clair, pour toutes les interfaces | core, i18n |
 | `trackstorm-store` | SQLite et PostgreSQL, migrations, sauvegarde | core |
 | `trackstorm-sound` | Sons synthétisés, sans fichier audio | — |
-| `trackstorm-app` | Application : thème, composants, écrans, fil des projets | store, image, sound, i18n, text |
+| `trackstorm-versions` | Versions installées et publiées : choix, téléchargement vérifié, installation | i18n |
+| `trackstorm-launcher` | Lanceur, publié à part | store, i18n, versions |
+| `trackstorm-app` | Application : thème, composants, écrans, fil des projets | store, image, sound, i18n, text, versions |
 | `trackstorm-cli` | Gestes d'une personne au terminal, sauvegarde | core, store, image, i18n, text |
 | `trackstorm-mcp` | Serveur MCP et *hooks* | core, store, image, i18n, text |
 | `xtask` | Numéro de version, journaux des modifications | — |
@@ -400,7 +402,8 @@ concerné et demande à `core` de décider : refus expliqué, ou changements et 
 
 **Reprise du code d'ArchiBald.** On copie ce qui sert (couche SQL, format et migrations, traductions,
 thème, bancs de test, CI, `xtask`) sans toucher à son dépôt. Une crate commune se justifiera s'il y a une
-troisième application. Le lanceur de versions n'est pas repris.
+troisième application. Le lanceur de versions est repris aussi, sans figer un projet sur une version : voir
+[lanceur.md](lanceur.md).
 
 **Tables** : `schema_version`, `project`, `sessions`, `tasks`, `criteria`, `task_links`, `task_tags`,
 `participations`, `questions`, `events`, `images`. Au plus un responsable en cours par tâche, garanti par

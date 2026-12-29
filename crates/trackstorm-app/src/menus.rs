@@ -1175,6 +1175,15 @@ fn settings(ui: &mut Ui, cx: &mut Cx<'_>, base: Id) {
         cx.push(Action::ShowJournals);
         cx.screen.menu = None;
     }
+    if cx.versions.is_available() {
+        let id = base.with("versions");
+        let label = tr("versions.title");
+        let lead = Lead::Icon(Icon::Download);
+        if option(ui, cx, id, lead, label, "", None).clicked() {
+            cx.push(Action::ShowVersions);
+            cx.screen.menu = None;
+        }
+    }
     let version = cx.tr_with("app.version", &[("n", cx.version)]);
     note(ui, cx, &version);
 }

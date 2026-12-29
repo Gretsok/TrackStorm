@@ -242,6 +242,15 @@ impl Store {
         Ok(Self::new(conn, project, read_only))
     }
 
+    /// Le format d'un projet, même plus récent que [`FORMAT`], sans l'ouvrir ni rien y changer.
+    pub fn read_format(location: &Location) -> Result<i64, StoreError> {
+        match Self::connect(location, true) {
+            Ok((_, version)) => Ok(version),
+            Err(StoreError::NewerSchema { found }) => Ok(found),
+            Err(error) => Err(error),
+        }
+    }
+
     /// Connexion à un projet existant et contrôlé, et version de son schéma.
     fn connect(location: &Location, read_only: bool) -> Result<(Connection, i64), StoreError> {
         let mut conn = Connection::open_existing(location, read_only)?;

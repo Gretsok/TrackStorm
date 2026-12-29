@@ -22,6 +22,7 @@ macro_rules! embedded_locale_files {
             include_str!(concat!("../locales/", $code, ".common.toml")),
             include_str!(concat!("../locales/", $code, ".cli.toml")),
             include_str!(concat!("../locales/", $code, ".app.toml")),
+            include_str!(concat!("../locales/", $code, ".launcher.toml")),
         ]
     };
 }
@@ -77,7 +78,7 @@ impl Lang {
         Self::ALL.into_iter().find(|l| l.code() == code)
     }
 
-    fn locale_files(self) -> [&'static str; 3] {
+    fn locale_files(self) -> [&'static str; 4] {
         match self {
             Self::Fr => embedded_locale_files!("fr"),
             Self::En => embedded_locale_files!("en"),

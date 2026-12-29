@@ -144,6 +144,10 @@ finalité ont leur réponse à l'écran.
 - [x] Notes de version dans les deux langues, `cargo xtask` pour les contrôler
 - [x] Dépôt GitHub, branches protégées
 - [x] Version 0.1.0 téléchargée et lancée depuis GitHub (Windows ; macOS et Linux jamais essayés à la main)
+- [x] Lanceur et mises à jour proposées dans la fenêtre (`docs/lanceur.md`)
+- [x] Mise à jour jouée en vrai sous Windows, contre un serveur local qui imite GitHub : application, puis lanceur
+- [ ] Clé de signature des versions, avant de publier le premier lanceur (CONTRIBUTING, « Signature des versions »)
+- [ ] Une mise à jour téléchargée depuis GitHub, sur chaque système : possible une fois le lanceur publié
 - [ ] Versions signées (Windows, macOS)
 
 ## Risques
@@ -174,4 +178,4 @@ finalité ont leur réponse à l'écran.
 | Code d'ArchiBald | Copié, pas partagé | Ne pas toucher à un dépôt publié | Décidé |
 | Décisions données à l'IA | Les cinq dernières | Une seule ne suffisait pas : la précédente était perdue | Décidé |
 | Phrases communes | `trackstorm-text` | Une même chose se dit pareil au terminal, à l'IA et dans l'application | Décidé |
-| Lanceur de versions | Pas repris | Utile seulement avec des équipes figées | Décidé |
+| Lanceur de versions | Repris, sans figer un projet sur une version | Les mises à jour se proposent dans la fenêtre ; TrackStorm ouvre plusieurs projets à la fois | Décidé |

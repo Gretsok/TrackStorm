@@ -20,6 +20,7 @@ use trackstorm_app::{
     files::Files,
     journal::Crash,
     settings::{SavedLocation, SavedProject, Settings, SoundChoice, ThemeChoice},
+    versions::VersionSource,
     when::Zone,
     worker::Timing,
 };
@@ -27,6 +28,9 @@ use trackstorm_core::{Actor, Command, Event, Millis, Project};
 use trackstorm_i18n::Lang;
 use trackstorm_sound::{Cue, Sound, SoundOutput};
 use trackstorm_store::{EventFilter, Location, Store};
+use trackstorm_versions::{
+    InstalledVersion, LauncherSettings, Release, ReleaseFamily, Version, VersionError,
+};
 
 /// Lundi 28 décembre 2026, 21 h 44 min 20 s en temps universel : loin d'un changement de minute.
 pub const NOW: Millis = 1_798_494_260_000;
@@ -63,6 +67,77 @@ impl SoundOutput for Recorder {
     fn set_volume(&self, _: u8) {}
 }
 
+/// Un lanceur imité : jamais de réseau ni de vraie installation pendant les tests.
+#[derive(Default)]
+pub struct FakeLauncher {
+    pub installed: Mutex<Vec<InstalledVersion>>,
+    pub settings: Mutex<LauncherSettings>,
+    pub published: Vec<Release>,
+    /// Les installations échouent.
+    pub broken: bool,
+    /// Tenu par le test, les installations attendent.
+    pub gate: Mutex<()>,
+}
+
+pub fn version(text: &str) -> Version {
+    Version::parse(text).unwrap()
+}
+
+impl FakeLauncher {
+    pub fn new(installed: &[&str], published: &[&str]) -> Self {
+        let installed = installed.iter().map(|text| InstalledVersion {
+            version: version(text),
+            format: 2,
+        });
+        let published = published.iter().map(|text| Release {
+            family: ReleaseFamily::App,
+            version: version(text),
+            prerelease: text.contains('-'),
+            page: format!("https://github.com/Gretsok/TrackStorm/releases/tag/v{text}"),
+            assets: Vec::new(),
+        });
+        Self {
+            installed: Mutex::new(installed.collect()),
+            published: published.collect(),
+            ..Self::default()
+        }
+    }
+}
+
+impl VersionSource for FakeLauncher {
+    fn installed(&self) -> Result<Vec<InstalledVersion>, VersionError> {
+        Ok(self.installed.lock().unwrap().clone())
+    }
+    fn settings(&self) -> LauncherSettings {
+        self.settings.lock().unwrap().clone()
+    }
+    fn save_settings(&self, settings: &LauncherSettings) -> Result<(), VersionError> {
+        *self.settings.lock().unwrap() = settings.clone();
+        Ok(())
+    }
+    fn published(&self) -> Result<Vec<Release>, VersionError> {
+        Ok(self.published.clone())
+    }
+    fn install(&self, release: &Release) -> Result<(), VersionError> {
+        let _open = self.gate.lock().unwrap();
+        if self.broken {
+            return Err(VersionError::Checksum);
+        }
+        let mut installed = self.installed.lock().unwrap();
+        installed.push(InstalledVersion {
+            version: release.version.clone(),
+            format: 2,
+        });
+        installed.sort_by(|a, b| a.version.cmp(&b.version));
+        Ok(())
+    }
+    fn remove(&self, version: &Version) -> Result<(), VersionError> {
+        let mut installed = self.installed.lock().unwrap();
+        installed.retain(|i| i.version != *version);
+        Ok(())
+    }
+}
+
 pub struct Options {
     pub lang: Lang,
     pub theme: ThemeChoice,
@@ -80,6 +155,8 @@ pub struct Options {
     pub look_every: Duration,
     /// Ce que le lancement précédent a laissé.
     pub crash: Option<Crash>,
+    /// Le lanceur qui a démarré l'application.
+    pub launcher: Option<Arc<FakeLauncher>>,
 }
 
 impl Default for Options {
@@ -98,6 +175,7 @@ impl Default for Options {
             scale: 1.0,
             look_every: Duration::from_millis(20),
             crash: None,
+            launcher: None,
         }
     }
 }
@@ -165,6 +243,7 @@ impl App {
             user: "Ana".into(),
             server: Some("trackstorm-mcp".into()),
             version: "0.1.0",
+            versions: options.launcher.map(|l| l as Arc<dyn VersionSource>),
             journals: Some(dir.path().join("journaux")),
             crash: options.crash,
         };

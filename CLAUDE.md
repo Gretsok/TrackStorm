@@ -12,10 +12,12 @@ Suivi de projet piloté par des agents IA (Rust, egui). Specs : `docs/specs.md`.
 | `trackstorm-image` | Contrôle, réduit et réécrit une capture avant de la ranger | core |
 | `trackstorm-text` | Dit les refus et les événements en clair, pour toutes les interfaces | core, i18n |
 | `trackstorm-sound` | Sons synthétisés, sans fichier audio | — |
-| `trackstorm-app` | Application de bureau : écrans, thème, fil des projets | core, store, image, sound, i18n, text |
+| `trackstorm-versions` | Versions installées et publiées : choix, téléchargement vérifié, installation | i18n |
+| `trackstorm-launcher` | Lanceur, publié à part : démarre la version qui sait ouvrir le projet | store, i18n, versions |
+| `trackstorm-app` | Application de bureau : écrans, thème, fil des projets | core, store, image, sound, i18n, text, versions |
 | `trackstorm-cli` | Les gestes d'une personne au terminal, sauvegarde | core, store, image, i18n, text |
 | `trackstorm-mcp` | Serveur MCP (stdio) et *hooks* : les gestes d'une IA | core, store, image, i18n, text |
-| `xtask` | Numéro et notes de version (`cargo xtask`) | store |
+| `xtask` | Numéros, notes, manifeste et signature des versions (`cargo xtask`) | store |
 
 ## Flux d'une modification
 
@@ -50,6 +52,8 @@ agents qui prennent la même tâche doivent être départagés.
 - **Journal** (`journal.rs`) : un fichier par lancement, dans le dossier de données locales. `log::…` y
   écrit ; jamais un nom, un chemin ni un texte de projet (`variant_name`, `Action::name`). Un plantage se
   dit au lancement suivant (`crash.rs`).
+- **Versions** (`versions.rs`, conception : `docs/lanceur.md`) : réseau et disque dans un fil à part. Sans
+  lanceur (`Versions::is_available`), rien n'en parle. Le lanceur a son numéro et ses journaux à lui.
 - Aucune image demandée au repos ; les animations passent par `motion.rs` et se réduisent.
 - Chaque élément a un nom unique pour les lecteurs d'écran ; un texte peint se dit par `widgets::spoken`.
 - Une capture de référence régénérée se **regarde** avant d'être enregistrée.
