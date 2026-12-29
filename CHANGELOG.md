@@ -24,5 +24,6 @@ Every change that matters to TrackStorm users, newest first. The format follows
   can be changed for the whole project. Two agents never take the same task.
 - **Quiet sounds and short animations**, which can be reduced or turned off. Light and dark themes.
 - **Five languages**: English, French, Italian, German and Spanish.
-- **Work as a team** by putting the project in a PostgreSQL database.
+- **Work as a team** by putting the project in a PostgreSQL database, from the start or later with its whole
+  history.
 - **A command line** for the same gestures, and for copies and restores of a project.

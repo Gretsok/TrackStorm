@@ -858,6 +858,7 @@ impl Menu<'_, '_, '_> {
             dialog = Some(Dialog::RenameProject(slot));
             let name = snapshot.project.name.clone();
             *self.cx.screen.draft("project-name") = name;
+            self.cx.screen.focus = Some(crate::dialogs::name_field());
         }
         if let Some(dialog) = dialog {
             self.close = true;
@@ -901,7 +902,8 @@ impl Menu<'_, '_, '_> {
                 self.run(vec![command], Cue::Press);
             }
         }
-        note(self.ui, self.cx, policy_text(lang, snapshot.project.policy));
+        let rule = policy_text(lang, snapshot.project.policy);
+        note(self.ui, self.cx, &widgets::sentence(rule));
     }
 
     /// Un projet qui ne s'ouvre pas se retire quand même du menu.
