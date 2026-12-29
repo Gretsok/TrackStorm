@@ -310,6 +310,7 @@ pub struct Cx<'a> {
     pub settings: &'a Settings,
     /// Programme des IA, quand ce n'est pas celui livré à côté : les tests fixent le leur.
     pub server: Option<String>,
+    pub version: &'static str,
     pub screen: &'a mut Screen,
     pub effects: &'a Effects,
     pub pictures: &'a mut Pictures,

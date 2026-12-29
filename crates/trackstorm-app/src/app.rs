@@ -47,6 +47,9 @@ pub struct Services {
     /// Nom de la personne d'après le système.
     pub user: String,
     pub server: Option<String>,
+    /// Numéro affiché dans les réglages. Fixe dans les tests : sinon chaque version changerait les
+    /// captures de référence.
+    pub version: &'static str,
 }
 
 impl Default for Services {
@@ -69,6 +72,7 @@ impl Default for Services {
                 .find(|v| !v.trim().is_empty())
                 .unwrap_or_else(|| "?".into()),
             server: None,
+            version: env!("CARGO_PKG_VERSION"),
         }
     }
 }
@@ -805,6 +809,7 @@ impl TrackStorm {
             now,
             settings: &self.settings,
             server: self.services.server.clone(),
+            version: self.services.version,
             screen: &mut self.screen,
             effects: &self.effects,
             pictures: &mut self.pictures,
