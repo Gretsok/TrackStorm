@@ -328,20 +328,16 @@ impl Store {
         self.clock_shift += by;
     }
 
-    /// Lit avec une reconnexion automatique (une seule) si la connexion PostgreSQL est coupée.
+    /// Lit, et recommence une fois si la connexion PostgreSQL est coupée en route.
     fn read<T>(
         &mut self,
         mut f: impl FnMut(&mut Connection, &mut Project) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
-        self.conn.reconnect_if_lost()?;
         let project = &mut self.project;
         let mut attempt =
             |conn: &mut Connection| conn.transaction(TransactionMode::Read, |c| f(c, project));
         match attempt(&mut self.conn) {
-            Err(_) if self.conn.is_lost() => {
-                self.conn.reconnect()?;
-                attempt(&mut self.conn)
-            }
+            Err(_) if self.conn.is_lost() => attempt(&mut self.conn),
             other => other,
         }
     }
@@ -378,7 +374,6 @@ impl Store {
         if self.read_only {
             return Err(StoreError::ReadOnly.into());
         }
-        self.conn.reconnect_if_lost()?;
         let (shift, mut project) = (self.clock_shift, self.project.clone());
         // `transaction` parle en `StoreError` : le refus des règles passe à côté.
         let mut refused = None;

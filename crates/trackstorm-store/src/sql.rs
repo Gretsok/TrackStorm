@@ -6,6 +6,7 @@
 
 use crate::{Location, PostgresConfig, StoreError};
 use postgres::NoTls;
+use postgres::error::Severity;
 use postgres::types::{ToSql, Type};
 use rusqlite::types::ValueRef;
 use std::collections::HashMap;
@@ -211,6 +212,8 @@ pub(crate) struct PostgresConnection {
     read_only: bool,
     /// Requêtes préparées, par texte SQL : évite un aller-retour réseau par écriture.
     statements: HashMap<String, postgres::Statement>,
+    /// Le serveur a mis fin à la session, même si la connexion paraît encore ouverte.
+    ended: bool,
 }
 
 impl PostgresConnection {
@@ -327,6 +330,7 @@ impl Connection {
             read_only,
             config: cfg.clone(),
             statements: HashMap::new(),
+            ended: false,
         })))
     }
 
@@ -460,7 +464,9 @@ impl Connection {
         }
     }
 
-    /// Exécute `f` dans une transaction : validée si `f` réussit, annulée sinon.
+    /// Exécute `f` dans une transaction : validée si `f` réussit, annulée sinon. Une connexion coupée
+    /// avant de commencer est refaite, une fois : rien n'était encore écrit. Coupée en route,
+    /// [`Connection::is_lost`] le dit, et c'est à l'appelant de recommencer s'il le peut.
     pub(crate) fn transaction<T>(
         &mut self,
         mode: TransactionMode,
@@ -479,38 +485,51 @@ impl Connection {
                 "BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE"
             }
         };
-        self.execute_script(begin)?;
+        if let Err(error) = self.execute_script(begin) {
+            self.note_the_end(&error);
+            if !self.is_lost() {
+                return Err(error);
+            }
+            self.reconnect()?;
+            self.execute_script(begin)?;
+        }
         let result = f(self).and_then(|value| {
             self.execute_script("COMMIT")?;
             Ok(value)
         });
-        if result.is_err() {
-            // Même un COMMIT refusé (clé étrangère différée) laisse la transaction ouverte en SQLite.
-            let _ = self.execute_script("ROLLBACK");
+        if let Err(error) = &result {
+            self.note_the_end(error);
+            if !self.is_lost() {
+                // Même un COMMIT refusé (clé étrangère différée) laisse la transaction ouverte en
+                // SQLite.
+                let _ = self.execute_script("ROLLBACK");
+            }
         }
         result
     }
 
-    /// Vrai si la connexion PostgreSQL est coupée.
+    /// Vrai si la connexion PostgreSQL est coupée ; la prochaine transaction la refait.
     pub(crate) fn is_lost(&self) -> bool {
         match self {
             Self::Sqlite(_) => false,
-            Self::Postgres(c) => c.client.is_closed(),
+            Self::Postgres(c) => c.ended || c.client.is_closed(),
         }
     }
 
-    /// Une seule tentative de reconnexion (PostgreSQL) ; erreur renvoyée telle quelle.
-    pub(crate) fn reconnect(&mut self) -> Result<()> {
+    /// Le serveur qui coupe le dit d'abord par une erreur fatale : l'attendre de la connexion, qui se
+    /// ferme un instant plus tard, ferait prendre la coupure pour un refus.
+    fn note_the_end(&mut self, error: &StoreError) {
+        if let (Self::Postgres(c), StoreError::Postgres(error)) = (self, error) {
+            let severity = error.as_db_error().and_then(|e| e.parsed_severity());
+            c.ended |= matches!(severity, Some(Severity::Fatal | Severity::Panic));
+        }
+    }
+
+    fn reconnect(&mut self) -> Result<()> {
         if let Self::Postgres(c) = self {
             c.client = connect_postgres(&c.config, c.read_only)?;
             c.statements.clear();
-        }
-        Ok(())
-    }
-
-    pub(crate) fn reconnect_if_lost(&mut self) -> Result<()> {
-        if self.is_lost() {
-            self.reconnect()?;
+            c.ended = false;
         }
         Ok(())
     }
@@ -535,5 +554,105 @@ impl StoreError {
             }
             other => other,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::thread::JoinHandle;
+
+    /// Ce que le faux serveur répond à une requête.
+    #[derive(Clone, Copy)]
+    enum Reply {
+        Done,
+        /// « Je coupe » ; la connexion paraît encore ouverte un instant.
+        Goodbye,
+    }
+    use Reply::{Done, Goodbye};
+
+    fn send(stream: &mut TcpStream, kind: u8, body: &[u8]) {
+        let length = u32::try_from(body.len() + 4).unwrap();
+        let message = [&[kind], &length.to_be_bytes()[..], body].concat();
+        stream.write_all(&message).unwrap();
+    }
+
+    fn receive(stream: &mut TcpStream, head: usize) -> Option<(u8, Vec<u8>)> {
+        let mut start = vec![0; head + 4];
+        stream.read_exact(&mut start).ok()?;
+        let length = u32::from_be_bytes(start[head..].try_into().unwrap());
+        let mut body = vec![0; usize::try_from(length).unwrap() - 4];
+        stream.read_exact(&mut body).ok()?;
+        Some((start[0], body))
+    }
+
+    /// Un serveur réduit à ses réponses, une liste par connexion ; rend ce qu'on lui a demandé.
+    fn server(sessions: Vec<Vec<Reply>>) -> (Connection, JoinHandle<Vec<String>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let serving = std::thread::spawn(move || {
+            let mut heard = Vec::new();
+            for replies in sessions {
+                let (mut stream, _) = listener.accept().unwrap();
+                receive(&mut stream, 0).unwrap();
+                send(&mut stream, b'R', &[0; 4]);
+                send(&mut stream, b'Z', b"I");
+                for reply in replies {
+                    let (kind, body) = receive(&mut stream, 1).unwrap();
+                    assert_eq!(kind, b'Q');
+                    let text = String::from_utf8(body).unwrap();
+                    heard.push(text.split([' ', '\0']).next().unwrap().to_owned());
+                    match reply {
+                        Done => {
+                            send(&mut stream, b'C', b"OK\0");
+                            send(&mut stream, b'Z', b"T");
+                        }
+                        Goodbye => send(
+                            &mut stream,
+                            b'E',
+                            b"SFATAL\0VFATAL\0C57P01\0Mterminating connection\0\0",
+                        ),
+                    }
+                }
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(200));
+                    drop(stream);
+                });
+            }
+            heard
+        });
+        let config = PostgresConfig {
+            host: "127.0.0.1".into(),
+            port,
+            database: "essai".into(),
+            user: "essai".into(),
+            password: String::new(),
+            tls: false,
+        };
+        let conn = Connection::connect_postgres(&config, false).unwrap();
+        (conn, serving)
+    }
+
+    #[test]
+    fn a_connection_cut_between_two_gestures_is_not_noticed() {
+        let (mut conn, serving) = server(vec![vec![Goodbye], vec![Done, Done]]);
+        conn.transaction(TransactionMode::Write, |_| Ok(()))
+            .unwrap();
+        assert!(!conn.is_lost());
+        assert_eq!(serving.join().unwrap(), ["BEGIN", "BEGIN", "COMMIT"]);
+    }
+
+    #[test]
+    fn a_connection_cut_in_the_middle_is_known_as_lost() {
+        let (mut conn, serving) = server(vec![vec![Done, Goodbye], vec![Done, Done]]);
+        let mut write = || conn.transaction(TransactionMode::Write, |c| c.execute_script("WORK"));
+        assert!(write().is_err(), "à l'appelant de dire s'il recommence");
+        assert!(conn.is_lost());
+        conn.transaction(TransactionMode::Write, |_| Ok(()))
+            .unwrap();
+        let heard = serving.join().unwrap();
+        assert_eq!(heard, ["BEGIN", "WORK", "BEGIN", "COMMIT"]);
     }
 }
