@@ -142,9 +142,15 @@ fn body(
     // --- Ce qu'on attend de la personne ---
     let mut expected: Vec<_> = snapshot.project.expected(task, cx.me, now);
     expected.sort_by_key(|i| ask::phase_of(i.expected));
+    let shown: Vec<_> = expected
+        .iter()
+        .map(|i| (i.since, format!("{:?}", i.expected)))
+        .collect();
+    let place = Id::unique("card asks").with((slot, task.id));
+    let steady = motion::is_steady(ui.ctx(), place, Id::unique(shown));
     for item in &expected {
         ask::boxed(ui, p, true, |ui| {
-            ask::show(ui, cx, project, snapshot, task, item.expected);
+            ask::show(ui, cx, project, snapshot, task, item.expected, steady);
         });
         ui.add_space(6.0);
     }

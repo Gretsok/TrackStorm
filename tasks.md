@@ -141,7 +141,7 @@ finalité ont leur réponse à l'écran.
 - [x] README en français et en anglais, images produites par l'application
 - [x] Notes de version dans les deux langues, `cargo xtask` pour les contrôler
 - [x] Dépôt GitHub, branches protégées
-- [ ] Version 0.1.0 téléchargée et lancée depuis GitHub
+- [x] Version 0.1.0 téléchargée et lancée depuis GitHub (Windows ; macOS et Linux jamais essayés à la main)
 - [ ] Versions signées (Windows, macOS)
 
 ## Risques

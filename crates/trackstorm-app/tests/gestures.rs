@@ -5,9 +5,11 @@ mod common;
 use common::{App, NOW, Options};
 use egui::{Key, Modifiers, accesskit::Role, vec2};
 use egui_kittest::kittest::{NodeT, Queryable};
+use std::time::Duration;
 use trackstorm_app::settings::Settings;
 use trackstorm_core::{
-    Author, Command, EventBody, Phase, Priority, Project, QuestionOutcome, Status, Task,
+    Actor, Author, Command, EventBody, NewEvidence, NewSession, Phase, Priority, Project,
+    QuestionOutcome, Status, Task,
 };
 use trackstorm_sound::Cue;
 use trackstorm_store::{Location, Store};
@@ -248,6 +250,26 @@ fn what_agents_do_is_seen_and_heard() {
     assert_eq!(app.take_cues(), [Cue::Call]);
 }
 
+/// Celui qui aide sur la tâche d'un autre travaille aussi : la barre de gauche dit sur quoi.
+#[test]
+fn an_agent_that_helps_is_not_idle() {
+    let mut app = App::new(Options::default());
+    let cart = task(&app.stored(), "Panier et paiement").id;
+    let arrival = Command::RegisterSession(NewSession {
+        label: "Relecture".into(),
+        ..NewSession::default()
+    });
+    let ana = Actor::Human("Ana".into());
+    app.store().execute(&ana, &arrival, None).unwrap();
+    app.until("l'arrivée", |app| app.has("Relecture : Sans tâche"));
+    let join = Command::Join {
+        task: cart,
+        scope: "Relire le code".into(),
+    };
+    app.agent("Relecture", &join);
+    app.until("sa tâche", |app| app.has("Relecture : Panier et paiement"));
+}
+
 #[test]
 fn the_activity_says_what_happened_since_the_last_visit() {
     let mut app = App::new(Options::default());
@@ -299,21 +321,106 @@ fn a_person_writes_to_the_agent() {
 
 #[test]
 fn a_change_made_twice_is_refused_out_loud() {
-    let mut app = App::new(Options::default());
+    // La réponse de Marc n'est pas encore à l'écran quand on clique.
+    let mut app = App::new(Options {
+        look_every: Duration::from_secs(3_600),
+        ..Options::default()
+    });
     app.click("Ce qui t’attend : 3");
     app.take_cues();
-    // Quelqu'un d'autre a répondu juste avant, sur la même base.
-    let mut store = app.store();
-    let answer = Command::Answer {
-        question: 1,
-        text: "Celui de ma banque".into(),
-    };
-    let marc = trackstorm_core::Actor::Human("Marc".into());
-    store.execute(&marc, &answer, None).unwrap();
+    marc(&app, &answer_from_marc());
     app.node("Le plus simple").click();
     app.harness.step();
     app.until("le refus", |app| app.has("a déjà été traitée"));
     assert!(app.take_cues().contains(&Cue::Refuse));
+}
+
+/// Quelqu'un d'autre agit, sur la même base.
+fn marc(app: &App, command: &Command) {
+    let marc = Actor::Human("Marc".into());
+    app.store().execute(&marc, command, None).unwrap();
+}
+
+fn answer_from_marc() -> Command {
+    Command::Answer {
+        question: 1,
+        text: "Celui de ma banque".into(),
+    }
+}
+
+/// La liste remonte quand Marc répond : le clic déjà parti tombe sur « Valider » d'une autre tâche.
+#[test]
+fn a_click_on_a_list_that_just_moved_decides_nothing() {
+    let mut app = App::new(Options::default());
+    app.click("Ce qui t’attend : 3");
+    let aim = app.node("Le plus simple").rect().center();
+    marc(&app, &answer_from_marc());
+    app.until("la réponse de Marc", |app| !app.has("Le plus simple"));
+    assert!(app.node("Valider").rect().contains(aim));
+    app.click_at(aim);
+    let title = "Refaire la page d’accueil";
+    assert_eq!(
+        phase(&app, title),
+        Phase::Review,
+        "personne n'a rien validé"
+    );
+    // Le temps de voir ce qui est là, le même clic est voulu.
+    app.pass(1.0);
+    app.click_at(aim);
+    assert_eq!(phase(&app, title), Phase::Done);
+}
+
+/// Au clavier : le bouton choisi disparaît, le suivant ne prend pas sa place sous la touche Entrée.
+#[test]
+fn a_button_that_leaves_does_not_hand_its_focus_to_the_next_task() {
+    let mut app = App::new(Options::default());
+    let title = "Prendre commande pour le lendemain";
+    let order = task(&app.stored(), title).id;
+    let submit = Command::Submit {
+        task: order,
+        summary: "C’est prêt.".into(),
+        evidence: vec![NewEvidence {
+            criterion: 1,
+            observed: "Commandé pour demain.".into(),
+            limits: String::new(),
+            link: String::new(),
+        }],
+    };
+    app.agent("Vitrine", &submit);
+    app.until("la tâche", |app| app.has("Ce qui t’attend : 4"));
+    app.click("Ce qui t’attend : 4");
+    let approve = |app: &App| app.harness.get_all_by_label("Valider").count();
+    assert_eq!(approve(&app), 2);
+    app.harness
+        .get_all_by_label("Valider")
+        .next()
+        .unwrap()
+        .focus();
+    app.settle();
+    let project = app.stored();
+    let both = [title, "Refaire la page d’accueil"].map(|t| task(&project, t).id);
+    let shown = app
+        .harness
+        .get_by_role_and_label(Role::Button, title)
+        .rect();
+    let other = app
+        .harness
+        .get_by_role_and_label(Role::Button, "Refaire la page d’accueil");
+    let (first, second) = if shown.top() < other.rect().top() {
+        (both[0], both[1])
+    } else {
+        (both[1], both[0])
+    };
+    let close = Command::Close {
+        task: first,
+        comment: String::new(),
+    };
+    marc(&app, &close);
+    app.until("la validation de Marc", |app| approve(app) == 1);
+    app.pass(1.0);
+    app.press(Key::Enter);
+    let status = app.stored().task(second).unwrap().status;
+    assert_eq!(status, Status::InReview, "personne ne l'a validée");
 }
 
 #[test]

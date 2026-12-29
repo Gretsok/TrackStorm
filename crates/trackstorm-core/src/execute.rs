@@ -610,7 +610,8 @@ impl Edit {
         if !changes.0.is_empty() {
             task.revision += 1;
         }
-        let texts_changed = !changes.0.is_empty();
+        // Un critère ajouté n'efface rien : il se passe d'explication.
+        let texts_replaced = !changes.0.is_empty() && patch.replaces_text();
         if let Some(group) = &patch.group {
             let group = group_name(group)?;
             changes.replace(Field::Group, &mut task.group, group);
@@ -641,7 +642,7 @@ impl Edit {
         }
         at_most(task.tags.len(), MAX_TAGS)?;
         self.edit_closer_and_parent(&mut task, patch, &mut changes)?;
-        let reason = if texts_changed || priority_changed || !patch.remove_requires.is_empty() {
+        let reason = if texts_replaced || priority_changed || !patch.remove_requires.is_empty() {
             self.reason_from_agent(reason)?
         } else {
             optional(TextField::Reason, reason)?
@@ -881,7 +882,8 @@ impl Edit {
     }
 
     /// Avant d'écrire dans une tâche. Une session y entre d'elle-même comme contributrice ; un
-    /// humain écrit où il veut sans participer.
+    /// humain écrit où il veut sans participer. Qui ajoute un mot à un travail déjà rendu n'y revient
+    /// pas : le responsable passerait pour un simple contributeur.
     fn enter(&mut self, id: TaskId) -> Result {
         let task = self.task(id)?;
         if self.is_human() {
@@ -889,6 +891,10 @@ impl Edit {
         }
         if let Some(by) = self.taken_over_by(task) {
             return Err(Refusal::ParticipationLost { by });
+        }
+        let handed_in = !matches!(task.status, Status::Todo | Status::InProgress);
+        if handed_in && task.participations.iter().any(|p| p.who == self.me) {
+            return Ok(());
         }
         self.join(id, "")
     }

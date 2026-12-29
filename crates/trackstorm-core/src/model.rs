@@ -240,6 +240,13 @@ pub struct Task {
 }
 
 impl Task {
+    /// Par où continuer, tant qu'il reste quelque chose à faire. Une fois la tâche soumise, la
+    /// dernière étape annoncée est faite : la redire ferait croire le contraire.
+    pub fn next_step(&self) -> Option<&Stamped> {
+        let to_do = matches!(self.status, Status::Todo | Status::InProgress);
+        self.resume_point.as_ref().filter(|_| to_do)
+    }
+
     pub fn owner(&self) -> Option<&Participation> {
         self.active_participations().find(|p| p.role == Role::Owner)
     }

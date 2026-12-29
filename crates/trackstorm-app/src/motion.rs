@@ -89,6 +89,31 @@ pub fn appearance_progress(ctx: &Context, id: Id, duration: f32) -> f32 {
     progress(ctx, start, duration)
 }
 
+/// Le temps de voir qu'une liste a bougé avant d'y cliquer, en secondes.
+const STEADY: f64 = 0.6;
+
+/// Faux juste après que ce qui est montré sous `id` a changé : un clic déjà parti viserait ce qui
+/// était là avant. À appeler à chaque image, avec de quoi reconnaître ce qui est montré ; ce qui
+/// vient de s'ouvrir est stable, puisqu'on l'a demandé.
+pub fn is_steady(ctx: &Context, id: Id, shown: Id) -> bool {
+    let key = id.with("steady");
+    let (pass, time) = (ctx.cumulative_pass_nr(), now(ctx));
+    ctx.data_mut(|d| {
+        let changed = match d.get_temp::<(u64, Id, f64)>(key) {
+            Some((last, before, changed)) if last + 2 >= pass => {
+                if before == shown {
+                    changed
+                } else {
+                    time
+                }
+            }
+            _ => f64::MIN,
+        };
+        d.insert_temp(key, (pass, shown, changed));
+        time - changed >= STEADY
+    })
+}
+
 /// Battement déclenché quand `count` augmente : avancement de 0 à 1, `None` au repos.
 pub fn pulse(ctx: &Context, id: Id, count: usize, duration: f32) -> Option<f32> {
     let key = id.with("pulse");

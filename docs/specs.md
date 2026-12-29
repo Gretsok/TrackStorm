@@ -217,7 +217,8 @@ aussi à demander un geste : « Peux-tu donner l'accès au serveur ? ».
   peut servir plusieurs agents.
 - Si le modèle change, c'est une nouvelle session. Une référence n'est jamais un droit d'accès.
 - Une tâche a **un responsable** (session ou humain) et des **contributeurs**, avec un périmètre écrit.
-- Écrire une note sur une tâche suffit pour y entrer comme contributeur.
+- Écrire une note sur une tâche suffit pour y entrer comme contributeur, sauf pour qui a déjà rendu ce
+  travail : il ajoute une précision sans y revenir.
 - Une personne peut **confier** une tâche à une autre personne ou à un agent présent. L'agent l'apprend à
   son prochain échange avec TrackStorm, en parle à son utilisateur, puis la démarre. S'il part avant, la
   tâche est de nouveau libre.
@@ -260,7 +261,9 @@ projet, croissant et sans trou visible pour un lecteur.
 ### Comptes rendus et captures
 
 - Un agent rend compte **à chaque étape**, en une ou deux phrases compréhensibles par quelqu'un qui n'a
-  rien suivi. Pas de code ni de numéro interne dans la phrase.
+  rien suivi. Pas de code ni de numéro interne dans la phrase. Le serveur le redemande dans sa réponse à
+  la prise de la tâche : essayée avec une vraie IA, la consigne générale seule donnait un unique compte
+  rendu, juste avant la fin.
 - Une **capture** accompagne le compte rendu dès que le résultat se voit : écran, graphique, page. Elle a
   toujours une légende. On n'en demande pas pour un travail qui ne se voit pas.
 - L'agent donne le chemin d'une image PNG, JPEG ou WebP déjà sur le poste. Le processus MCP vérifie que

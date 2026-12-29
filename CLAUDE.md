@@ -45,6 +45,8 @@ agents qui prennent la même tâche doivent être départagés.
 - L'interface ne touche jamais une base : le fil des projets (`worker.rs`) lit et écrit, l'écran pousse
   des `Action` traitées après l'image.
 - Toute couleur vient de `theme.rs` (contrastes testés). L'orange ne sert qu'à ce qui attend une personne.
+- Un clic qui décide pour la personne passe par `ask::decides` : il ne compte pas sur une liste qui
+  vient de bouger. Un bouton de liste porte l'identité de sa tâche, jamais celle de sa place.
 - Aucune image demandée au repos ; les animations passent par `motion.rs` et se réduisent.
 - Chaque élément a un nom unique pour les lecteurs d'écran ; un texte peint se dit par `widgets::spoken`.
 - Une capture de référence régénérée se **regarde** avant d'être enregistrée.

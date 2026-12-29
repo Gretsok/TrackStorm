@@ -99,13 +99,23 @@ impl Summary {
                 work.entry(&owner.who).or_insert(task.id);
             }
         }
+        // Celui qui aide travaille aussi. Sa propre tâche passe devant.
+        let mut help: BTreeMap<&Author, TaskId> = BTreeMap::new();
+        for task in project.all_tasks() {
+            if matches!(task.status, Status::Todo | Status::InProgress) {
+                for helper in task.active_participations() {
+                    help.entry(&helper.who).or_insert(task.id);
+                }
+            }
+        }
         let mut agents: Vec<_> = project
             .sessions
             .values()
             .map(|s| {
                 let who = Author::Agent(s.id);
-                let task = work.get(&who).copied();
                 let presence = s.presence(now);
+                let helped = || help.get(&who).filter(|_| presence != Presence::Gone);
+                let task = work.get(&who).or_else(helped).copied();
                 let line = AgentLine {
                     who,
                     presence,
@@ -300,6 +310,7 @@ pub struct Cx<'a> {
     pub settings: &'a Settings,
     /// Programme des IA, quand ce n'est pas celui livré à côté : les tests fixent le leur.
     pub server: Option<String>,
+    pub version: &'static str,
     pub screen: &'a mut Screen,
     pub effects: &'a Effects,
     pub pictures: &'a mut Pictures,

@@ -7,6 +7,26 @@ suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de
 
 ## [Non publié]
 
+## [0.1.1] - 2026-12-29
+
+### Corrections
+
+- **Les IA racontent leur travail pendant qu'elles le font.** Elles attendaient souvent la fin pour tout
+  dire d'un coup. TrackStorm leur demande maintenant, au moment où elles prennent une tâche, des
+  nouvelles à la fin de chaque étape, et chaque point vérifié dès qu'il l'est.
+- **Un clic ne valide plus la mauvaise tâche.** Dans « Ce qui t'attend », quand la réponse de quelqu'un
+  d'autre arrivait au moment du clic, la liste remontait et le clic pouvait tomber sur « Valider » d'une
+  autre tâche. Juste après un tel changement, un clic ne décide plus rien. Même chose au clavier : la
+  touche Entrée ne passe plus d'elle-même à la tâche suivante.
+- Un agent qui ajoute une précision après avoir soumis son travail reste affiché comme son responsable,
+  et non comme simple contributeur.
+- Un agent peut ajouter un point à vérifier sans devoir se justifier. Sa demande était refusée la première
+  fois.
+- Un agent qui aide sur la tâche d'un autre n'est plus affiché « Sans tâche ».
+- Une tâche soumise ou terminée n'indique plus par où continuer.
+- Créer ou ouvrir un projet neuf pendant qu'un autre programme s'en sert n'échoue plus : TrackStorm attend
+  son tour.
+
 ## [0.1.0] - 2026-12-29
 
 ### Ajouts
@@ -32,5 +52,6 @@ suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de
   tout son historique.
 - **Une ligne de commande** pour les mêmes gestes, et pour copier ou restaurer un projet.
 
-[Non publié]: https://github.com/Gretsok/TrackStorm/compare/v0.1.0...HEAD
+[Non publié]: https://github.com/Gretsok/TrackStorm/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/Gretsok/TrackStorm/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Gretsok/TrackStorm/releases/tag/v0.1.0

@@ -132,3 +132,20 @@ fn a_project_of_the_first_format_is_updated_without_loss() {
         Err(StoreError::OutdatedSchema { found: 1 })
     ));
 }
+
+/// Un projet neuf, ou rendu par une sauvegarde, change de mode à sa première ouverture. Un autre
+/// programme qui y écrit à cet instant fait attendre, pas échouer.
+#[test]
+fn a_new_project_waits_for_whoever_is_writing() {
+    let place = sqlite();
+    drop(create(&place));
+    tamper(&place, "PRAGMA journal_mode = DELETE");
+    let other = rusqlite::Connection::open(&place.url).unwrap();
+    other.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let writer = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        other.execute_batch("COMMIT").unwrap();
+    });
+    Store::open(&place.location).unwrap();
+    writer.join().unwrap();
+}

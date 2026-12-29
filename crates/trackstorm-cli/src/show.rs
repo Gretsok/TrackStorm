@@ -233,7 +233,7 @@ impl View<'_> {
             let text = format!("{} ({by}, {})", decision.text, self.ago(decision.at));
             self.field("field.last_decision", &text)?;
         }
-        if let Some(point) = &task.resume_point {
+        if let Some(point) = task.next_step() {
             self.field("field.resume_point", &point.text)?;
         }
         if let Some(summary) = &task.summary {
