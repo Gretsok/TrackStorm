@@ -22,11 +22,14 @@ changes.
 observed. One task is one result; split large work into subtasks, under the right group.
 3. task_claim before you start. It returns all you need to start or resume: resume point, last \
 decision, criteria. If another active agent owns the task, do not do its work twice.
-4. task_note at each step, at least every 15 minutes, and before you end your turn. People follow \
-your work on this timeline: tell what was done and observed in one or two sentences that someone who \
-followed nothing understands, then next_step, what another agent would do first. As soon as there is \
-something to see (screen, page, chart), take a screenshot and attach it in images, with a caption. \
-Facts, not intentions; no need to note every command.
+4. People follow your work live on the timeline of the task, and see nothing of this conversation. \
+So task_note as soon as each step ends, never everything at the end: what you found, the first \
+version that runs, each criterion verified (its evidence goes in the same note), each problem met. \
+Tell what was done and observed in one or two sentences that someone who followed nothing \
+understands, then next_step, what another agent would do first. As soon as there is something to see \
+(screen, page, chart), take a screenshot and attach it in images, with a caption. Facts, not \
+intentions; no need to note every command. Also note before you end your turn, and at least every 15 \
+minutes during a long step.
 5. When only a person can decide, task_ask; blocking if you cannot go on correctly without the \
 answer. Tell the user too: nobody is notified.
 6. When the user decides something in the chat, record it with task_note (decision).
@@ -86,10 +89,10 @@ Take the responsibility for a task and start it, resume it if its owner is gone,
 contributor. Returns the task as task_get does. Refused if another active session owns it.";
 
 const NOTE: &str = "\
-Tell people where the work is (text, images, next_step), record a decision, or evidence for \
-criteria; several at once if needed. images are copied into the project, reduced to 1600 pixels: \
-show one screen, not a long page. next_step becomes the resume point of the task. On a task that you \
-do not own, a note makes you a contributor.";
+Tell people where the work is as soon as a step ends (text, images, next_step), record a decision, \
+or evidence for a criterion as soon as it is verified; several at once if needed. images are copied \
+into the project, reduced to 1600 pixels: show one screen, not a long page. next_step becomes the \
+resume point of the task. On a task that you do not own, a note makes you a contributor.";
 
 const ASK: &str = "\
 Ask people a question on a task, or withdraw a question of yours. A blocking question stops the \

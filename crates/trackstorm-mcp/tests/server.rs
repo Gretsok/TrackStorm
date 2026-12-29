@@ -118,6 +118,8 @@ async fn smtp_42_passes_from_one_agent_to_another() {
             "SMTP-2 [todo] Écrire le format",
         ],
     );
+    // Sans ce rappel, une IA raconte tout d'un coup, à la fin : personne n'a pu suivre.
+    contains(&claimed["next"], &["task_note", "each step", "evidence"]);
     let started = json!({"session": a, "task": "SMTP-1", "text": "Table créée"});
     let noted = ok(&first, "task_note", started).await;
     contains(&noted, &["no next_step yet"]);

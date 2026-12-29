@@ -298,6 +298,30 @@ fn a_criterion_added_meanwhile_is_named_by_the_refusal() {
 }
 
 #[test]
+fn an_agent_says_why_it_replaces_a_criterion_but_adds_one_freely() {
+    let mut w = World::new();
+    let (lea, a) = (human(), w.session("A"));
+    let task = w.main_task(&lea, "Relais");
+    w.run(&a, claim(task));
+    let add = TaskPatch {
+        add_criteria: vec!["Le son se coupe".into()],
+        ..Default::default()
+    };
+    w.run(&a, update(task, add));
+    assert_eq!(w.task(task).criteria.len(), 2);
+    let remove = Command::UpdateTask {
+        task,
+        patch: TaskPatch {
+            remove_criteria: vec![2],
+            ..Default::default()
+        },
+        expected: Some(w.task(task).revision),
+        reason: String::new(),
+    };
+    assert_eq!(w.refused(&a, remove), Refusal::ReasonRequired);
+}
+
+#[test]
 fn a_task_without_criteria_cannot_be_submitted() {
     let mut w = World::new();
     let a = w.session("A");
@@ -331,6 +355,35 @@ fn work_sent_back_to_someone_who_joined_meanwhile_is_theirs_once() {
     assert_eq!(active.len(), 1);
     assert_eq!(active[0].who, Author::Agent(session));
     assert_eq!(active[0].role, Role::Owner);
+}
+
+#[test]
+fn a_word_added_after_the_submission_does_not_change_who_did_the_work() {
+    let mut w = World::new();
+    let (lea, a, b) = (human(), w.session("A"), w.session("B"));
+    let task = w.main_task(&lea, "Relais");
+    w.run(&a, claim(task));
+    w.run(&a, submit(task));
+    let add = |text: &str| Command::Note {
+        task,
+        text: text.into(),
+        next_step: String::new(),
+        corrects: None,
+        images: Vec::new(),
+    };
+    let roles = |w: &World| {
+        let all = w.task(task).participations.iter();
+        all.map(|p| (p.role, p.ended.is_some())).collect::<Vec<_>>()
+    };
+    w.run(&a, add("Précision : essayé sous Windows seulement"));
+    assert_eq!(roles(&w), [(Role::Owner, true)]);
+    // Quelqu'un d'autre, qui relit par exemple, prend bien part à la tâche.
+    w.run(&b, add("Relu"));
+    assert_eq!(roles(&w), [(Role::Owner, true), (Role::Contributor, false)]);
+    // Renvoyée, elle se travaille de nouveau : celui qui l'a faite la retrouve.
+    w.run(&lea, send_back(task, &[]));
+    let Actor::Agent(session) = a else { panic!() };
+    assert_eq!(w.task(task).owner().unwrap().who, Author::Agent(session));
 }
 
 #[test]

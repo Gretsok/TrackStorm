@@ -152,8 +152,8 @@ pub struct Update {
     pub task: String,
     /// The revision you read in task_get. Needed to replace a text.
     pub revision: Option<i64>,
-    /// Why. Needed to replace a text or a criterion, change the priority, remove a prerequisite or
-    /// cancel.
+    /// Why. Needed to replace a text, replace or remove a criterion, change the priority, remove a
+    /// prerequisite or cancel.
     #[serde(default)]
     pub reason: String,
     pub title: Option<String>,
