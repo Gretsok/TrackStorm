@@ -44,10 +44,21 @@ fn wheel(app: &mut App, dy: f32) {
 #[test]
 #[ignore = "mesure, à lancer en release"]
 fn a_big_project_stays_smooth() {
+    measure(TASKS, 0);
+}
+
+#[test]
+#[ignore = "mesure, à lancer en release ; deux minutes pour écrire le projet"]
+fn a_long_journal_stays_smooth() {
+    measure(5_000, 100_000);
+}
+
+fn measure(extra: usize, journal: i64) {
     let start = Instant::now();
     let mut app = App::new(Options {
         size: [1600.0, 1000.0],
-        extra: TASKS,
+        extra,
+        journal,
         ..Options::default()
     });
     println!(
@@ -110,7 +121,7 @@ fn a_big_project_stays_smooth() {
         "Vitrine",
         &trackstorm_core::Command::Note {
             task: order,
-            text: "Une nouvelle au milieu de dix mille tâches.".into(),
+            text: "Une nouvelle au milieu de toutes les autres.".into(),
             next_step: String::new(),
             corrects: None,
             images: vec![],

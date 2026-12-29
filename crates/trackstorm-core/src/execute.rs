@@ -1283,6 +1283,8 @@ impl Edit {
             _ => true,
         };
         if present {
+            // Il a pu rejoindre la tâche pendant qu'elle attendait la validation.
+            self.end_participation(id, &last.who, Ending::Promoted);
             self.start_participation(id, last.who, Role::Owner, last.scope);
         }
     }

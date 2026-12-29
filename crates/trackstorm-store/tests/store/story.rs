@@ -362,3 +362,35 @@ fn a_backup_restores_the_same_project() {
         assert_eq!(Store::open(&copy).unwrap().project().id, id);
     }
 }
+
+/// Ce que la base accepte doit pouvoir se rouvrir : ses règles sont contrôlées en lisant.
+#[test]
+fn whatever_was_written_can_be_opened_again() {
+    for place in places() {
+        let mut store = create(&place);
+        let a = register(&mut store, "A");
+        let task = create_task(&mut store, &lea(), new_task("Relais"));
+        let scope = "La suite".to_owned();
+        let evidence = vec![NewEvidence {
+            criterion: 1,
+            observed: "Vu".into(),
+            ..Default::default()
+        }];
+        let submit = Command::Submit {
+            task,
+            summary: "Fait".into(),
+            evidence,
+        };
+        let back = Command::SendBack {
+            task,
+            reason: "Encore un point".into(),
+            criteria: Vec::new(),
+        };
+        run(&mut store, &a, claim(task));
+        run(&mut store, &a, submit);
+        run(&mut store, &a, Command::Join { task, scope });
+        let _ = store.execute(&lea(), &back, None);
+        let fresh = Store::open(&place.location).unwrap();
+        assert_eq!(fresh.project(), store.project());
+    }
+}

@@ -125,7 +125,7 @@ fn main() -> eframe::Result {
     let now = now.expect("une horloge à l'heure").as_millis() as i64;
     demo::create(&project, now, lang != Lang::Fr);
     if let Some(tasks) = value("--tasks").and_then(|n| n.parse().ok()) {
-        demo::fill(&project, now, tasks);
+        demo::fill(&project, now, tasks, 0);
     }
     let settings_path = folder.path().join("settings.toml");
     let settings = Settings {

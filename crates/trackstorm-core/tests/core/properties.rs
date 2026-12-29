@@ -91,7 +91,7 @@ fn command(step: &Step, task: TaskId, other: TaskId, agent: Actor) -> Command {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(300))]
+    #![proptest_config(ProptestConfig::with_cases(2000))]
 
     #[test]
     fn no_sequence_of_commands_breaks_a_rule(steps in steps()) {

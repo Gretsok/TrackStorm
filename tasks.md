@@ -127,7 +127,7 @@ finalité ont leur réponse à l'écran.
       la vraie fenêtre
 - [x] Français, anglais, italien, allemand, espagnol
 - [ ] Italien, allemand et espagnol relus par quelqu'un dont c'est la langue
-- [ ] Fluidité avec un long journal (100 000 événements)
+- [x] Fluidité avec un long journal : 5 000 tâches et 100 000 événements, chiffres dans `docs/mesures.md`
 
 ## 7 · Équipe
 - [~] PostgreSQL : même suite de tests que SQLite, sur le vrai serveur de la CI

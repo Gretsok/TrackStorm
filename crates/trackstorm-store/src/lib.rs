@@ -438,6 +438,9 @@ impl Store {
             }
             let out = execute(project, actor, command, now).map_err(ExecuteError::Refused)?;
             if !out.events.is_empty() {
+                // Un état qui brise une règle ne se rouvrirait plus : mieux vaut perdre ce geste que
+                // le projet.
+                out.project.check().map_err(corrupt)?;
                 if let Some(session) = out.created_session.and_then(|id| out.project.session(id)) {
                     repo::insert_session(c, session)?;
                 }

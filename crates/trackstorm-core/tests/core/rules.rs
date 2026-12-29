@@ -316,6 +316,24 @@ fn a_task_without_criteria_cannot_be_submitted() {
 }
 
 #[test]
+fn work_sent_back_to_someone_who_joined_meanwhile_is_theirs_once() {
+    let mut w = World::new();
+    let (lea, a) = (human(), w.session("A"));
+    let task = w.main_task(&lea, "Relais");
+    w.run(&a, claim(task));
+    w.run(&a, submit(task));
+    // Son auteur suit encore la tâche pendant qu'elle attend la validation.
+    let scope = "Répondre aux remarques".into();
+    w.run(&a, Command::Join { task, scope });
+    w.run(&lea, send_back(task, &[]));
+    let Actor::Agent(session) = a else { panic!() };
+    let active: Vec<_> = w.task(task).active_participations().collect();
+    assert_eq!(active.len(), 1);
+    assert_eq!(active[0].who, Author::Agent(session));
+    assert_eq!(active[0].role, Role::Owner);
+}
+
+#[test]
 fn a_refused_proof_must_be_redone() {
     let mut w = World::new();
     let (lea, a) = (human(), w.session("A"));

@@ -277,7 +277,13 @@ fn problems_are_explained_with_their_own_exit_code() {
     contains(&desk.fails(2, &["show", "AUTRE-1"]), &["préfixe est P"]);
     contains(&desk.fails(2, &["answer", "x", "y"]), &["Q3"]);
     contains(&desk.fails(1, &["answer", "Q9", "y"]), &["Q9"]);
-    assert_eq!(desk.try_with(&["--help"], "").code, 0);
+    let help = desk.ok(&["--help"]);
+    let commands = help.split("Commands:").nth(1).unwrap();
+    let commands = commands.split("Options:").next().unwrap();
+    for line in commands.lines().filter(|line| !line.trim().is_empty()) {
+        let explained = line.split_whitespace().count() > 1;
+        assert!(explained, "sans explication : {line}");
+    }
     let english = desk.ok(&["status", "--lang", "en"]);
     contains(&english, &["Your turn", "Nothing is waiting"]);
     desk.env.project = None;

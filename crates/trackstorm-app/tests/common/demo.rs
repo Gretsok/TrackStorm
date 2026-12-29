@@ -550,7 +550,7 @@ pub fn create(path: &Path, now: Millis, english: bool) {
 }
 
 /// Ajoute beaucoup de tâches au projet, pour mesurer : un quart commencé, avec des nouvelles.
-pub fn fill(path: &Path, now: Millis, tasks: usize) {
+pub fn fill(path: &Path, now: Millis, tasks: usize, journal: i64) {
     let machine = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -583,5 +583,19 @@ pub fn fill(path: &Path, now: Millis, tasks: usize) {
                 .execute(&agent, &note(task, text, String::new(), vec![]), None)
                 .unwrap();
         }
+    }
+    let mut all: Vec<_> = store.project().all_tasks().collect();
+    all.retain(|t| t.title.starts_with("Tâche numéro"));
+    all.sort_by_key(|t| t.title != "Tâche numéro 3 du lot 0");
+    let all: Vec<_> = all.into_iter().map(|t| t.id).collect();
+    for n in 0.. {
+        if store.project().last_seq >= journal {
+            break;
+        }
+        // Un dixième du journal tient dans une seule fiche : c'est la plus lourde à dessiner.
+        let task = all[if n % 10 == 0 { 0 } else { n * 7 % all.len() }];
+        let text = format!("Étape {n} faite, et regardée sur deux tailles de fenêtre.");
+        let done = store.execute(&agent, &note(task, text, String::new(), vec![]), None);
+        done.unwrap();
     }
 }

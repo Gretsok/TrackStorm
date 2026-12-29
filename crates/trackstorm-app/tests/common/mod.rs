@@ -63,6 +63,8 @@ pub struct Options {
     pub demo: bool,
     /// Tâches ajoutées au projet d'exemple, pour mesurer.
     pub extra: usize,
+    /// Longueur du journal à atteindre, en y ajoutant des notes.
+    pub journal: i64,
     /// Pixels par point.
     pub scale: f32,
 }
@@ -79,6 +81,7 @@ impl Default for Options {
             },
             demo: true,
             extra: 0,
+            journal: 0,
             scale: 1.0,
         }
     }
@@ -112,7 +115,7 @@ impl App {
         if options.demo {
             demo::create(&path, NOW, options.lang != Lang::Fr);
             if options.extra > 0 {
-                demo::fill(&path, NOW, options.extra);
+                demo::fill(&path, NOW, options.extra, options.journal);
             }
             settings.projects.insert(
                 0,

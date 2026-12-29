@@ -422,7 +422,11 @@ impl<'a> View<'a> {
             self.ago(event.at)
         );
         for (name, text) in text.details {
-            line.push_str(&format!(" {name}: {}.", shortened(&text, max)));
+            let text = shortened(&text, max);
+            line.push_str(&format!(" {name}: {text}"));
+            if !text.ends_with(['.', '!', '?', '…']) {
+                line.push('.');
+            }
         }
         line
     }

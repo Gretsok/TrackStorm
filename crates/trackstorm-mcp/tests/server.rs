@@ -157,6 +157,8 @@ async fn smtp_42_passes_from_one_agent_to_another() {
     lea(&path, answer);
     let read = ok(&first, "tasks_list", json!({})).await;
     contains(&read["news"], &["Léa answered Q1", "Decision: 7 jours"]);
+    // Une phrase déjà finie ne reçoit pas un second point.
+    assert!(!read.to_string().contains(".. "), "{read}");
     assert!(
         ok(&first, "tasks_list", json!({}))
             .await

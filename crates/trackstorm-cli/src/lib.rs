@@ -88,10 +88,7 @@ enum CliCommand {
     /// Change a task
     Edit(EditArgs),
     /// Answer a question, and get the text to paste into your AI client
-    Answer {
-        question: String,
-        text: String,
-    },
+    Answer { question: String, text: String },
     /// Validate a submitted task, or say that a task is done (then give its result)
     Close {
         task: String,
@@ -127,15 +124,9 @@ enum CliCommand {
         captions: Vec<String>,
     },
     /// Write to the agent that works on a task; it reads it at its next exchange with TrackStorm
-    Message {
-        task: String,
-        text: String,
-    },
+    Message { task: String, text: String },
     /// Save an image of the project into a new file
-    Image {
-        number: i64,
-        destination: PathBuf,
-    },
+    Image { number: i64, destination: PathBuf },
     /// Remove an image from the project
     RemoveImage {
         number: i64,
@@ -143,23 +134,13 @@ enum CliCommand {
         reason: String,
     },
     /// Record a decision on a task
-    Decide {
-        task: String,
-        text: String,
-    },
+    Decide { task: String, text: String },
     /// Give up a task, and say why
-    Cancel {
-        task: String,
-        reason: String,
-    },
-    Reopen {
-        task: String,
-        reason: String,
-    },
+    Cancel { task: String, reason: String },
+    /// Put a finished or cancelled task back to work, and say why
+    Reopen { task: String, reason: String },
     /// Print the text that makes an AI resume a task
-    Prompt {
-        task: String,
-    },
+    Prompt { task: String },
     /// Change the project
     Configure {
         #[arg(long)]
@@ -179,9 +160,7 @@ enum CliCommand {
     /// Clear the unused bytes of the project file, after a redaction that could not do it
     Erase,
     /// Copy the project into a new file
-    Backup {
-        destination: PathBuf,
-    },
+    Backup { destination: PathBuf },
     /// Copy a backup to where you want to work
     Restore {
         backup: PathBuf,
