@@ -36,11 +36,14 @@ use app::{Services, TrackStorm};
 use settings::Settings;
 use std::path::PathBuf;
 
+/// La première fois : toutes les colonnes du tableau y tiennent.
+pub const WINDOW: [f32; 2] = [1480.0, 900.0];
+
 /// Ouvre la fenêtre, éventuellement sur un projet, et rend la main à sa fermeture.
 pub fn run(project: Option<PathBuf>) -> eframe::Result {
     let services = Services::default();
     let settings = services.settings_path.as_deref().map(Settings::load);
-    let size = settings.and_then(|s| s.window).unwrap_or([1400.0, 860.0]);
+    let size = settings.and_then(|s| s.window).unwrap_or(WINDOW);
     window(size, move |ctx| {
         TrackStorm::new(ctx, services, project.as_deref())
     })

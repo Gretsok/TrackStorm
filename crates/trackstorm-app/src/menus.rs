@@ -201,10 +201,11 @@ fn draw(ui: &Ui, cx: &mut Cx<'_>, menu: &OpenMenu, project: Option<&ProjectState
             frame.show(ui, |ui| {
                 ui.set_width(width - 10.0);
                 ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+                let tall = (ui.ctx().content_rect().height() - 130.0).min(TALLEST);
+                // Une zone flottante se limite d'elle-même à 400 points. Avant le titre : egui
+                // reprend ensuite l'écriture en haut, et le recouvrirait.
+                ui.set_max_height(tall + 30.0);
                 caption(ui, cx, &title, false);
-                let tall = (ui.ctx().content_rect().height() - 90.0).min(TALLEST);
-                // Une zone flottante se limite d'elle-même à 400 points.
-                ui.set_max_height(tall);
                 ScrollArea::vertical()
                     .max_height(tall)
                     .content_margin(0.0)

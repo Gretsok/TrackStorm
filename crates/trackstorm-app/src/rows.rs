@@ -128,7 +128,7 @@ impl Filter {
 }
 
 /// La façon de regarder un projet ; gardée d'un lancement à l'autre.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct View {
     pub tab: Tab,
@@ -146,6 +146,23 @@ pub struct View {
     /// Dernier événement montré quand on a quitté ce projet : l'activité dit ce qui est arrivé
     /// depuis. Zéro : jamais visité.
     pub visited: Seq,
+}
+
+impl Default for View {
+    fn default() -> Self {
+        Self {
+            tab: Tab::default(),
+            group_by: GroupBy::default(),
+            sort: None,
+            // Le numéro sert surtout aux IA ; la fiche le montre, et on peut remettre la colonne.
+            hidden: BTreeSet::from([Column::Reference]),
+            widths: BTreeMap::new(),
+            closed: BTreeSet::new(),
+            open_tasks: HashSet::new(),
+            filter: Filter::default(),
+            visited: 0,
+        }
+    }
 }
 
 impl View {

@@ -2,11 +2,13 @@
 //!
 //! ```text
 //! cargo run --release -p trackstorm-app --example demo -- [--lang en] [--dark] [--tasks 10000]
-//!     [--measure] [--shot image.png]
+//!     [--open projet.trackstorm] [--measure] [--shot image.png [--wait 10]]
 //! ```
 //!
+//! `--open` montre ce projet-ci au lieu de l'exemple : de quoi regarder une IA y écrire.
 //! `--measure` fait défiler le tableau quelques secondes et dit combien coûte une image.
-//! `--shot` enregistre ce que la carte graphique a vraiment dessiné, puis ferme.
+//! `--shot` enregistre ce que la carte graphique a vraiment dessiné après `--wait` secondes, 3 sans
+//! cette option, puis ferme. Ces deux-là se taisent.
 
 #[path = "../tests/common/demo.rs"]
 mod demo;
@@ -18,7 +20,7 @@ use std::{
 };
 use trackstorm_app::{
     app::{Services, TrackStorm},
-    settings::{Settings, ThemeChoice},
+    settings::{Settings, SoundChoice, ThemeChoice},
 };
 use trackstorm_i18n::Lang;
 
@@ -27,6 +29,7 @@ struct Demo {
     start: Instant,
     measure: bool,
     shot: Option<PathBuf>,
+    wait: Duration,
     asked: bool,
     last: Option<Instant>,
     /// Entre deux images, puis le travail du processeur pour une image, en millisecondes.
@@ -61,7 +64,7 @@ impl eframe::App for Demo {
         }
         if let Some(path) = &self.shot {
             ctx.request_repaint_after(Duration::from_millis(50));
-            if age > Duration::from_secs(3) && !self.asked {
+            if age > self.wait && !self.asked {
                 self.asked = true;
                 let (path, close) = (path.clone(), ctx.clone());
                 ctx.request_screenshot(move |shot| {
@@ -123,6 +126,7 @@ fn main() -> eframe::Result {
     let project = folder.path().join("Demo.trackstorm");
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     let now = now.expect("une horloge à l'heure").as_millis() as i64;
+    let open = value("--open").map(PathBuf::from);
     demo::create(&project, now, lang != Lang::Fr);
     if let Some(tasks) = value("--tasks").and_then(|n| n.parse().ok()) {
         demo::fill(&project, now, tasks, 0);
@@ -136,6 +140,11 @@ fn main() -> eframe::Result {
             ThemeChoice::Light
         },
         user: Some("Ana".into()),
+        sound: if has("--measure") || has("--shot") {
+            SoundChoice::Off
+        } else {
+            SoundChoice::default()
+        },
         ..Settings::default()
     };
     settings.save(&settings_path).expect("des réglages écrits");
@@ -144,11 +153,14 @@ fn main() -> eframe::Result {
         ..Services::default()
     };
     let (measure, shot) = (has("--measure"), value("--shot").map(PathBuf::from));
-    trackstorm_app::window([1400.0, 860.0], move |ctx| Demo {
-        app: TrackStorm::new(ctx, services, Some(&project)),
+    let wait = value("--wait").and_then(|s| s.parse().ok()).unwrap_or(3);
+    let shown = open.unwrap_or(project);
+    trackstorm_app::window(trackstorm_app::WINDOW, move |ctx| Demo {
+        app: TrackStorm::new(ctx, services, Some(&shown)),
         start: Instant::now(),
         measure,
         shot,
+        wait: Duration::from_secs(wait),
         asked: false,
         last: None,
         between: Vec::new(),

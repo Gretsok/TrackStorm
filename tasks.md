@@ -112,7 +112,7 @@ dans une sauvegarde. L'une d'elles, retirée d'une copie, n'y était plus.
 - [x] « Ta dernière visite », dans l'activité
 - [x] Animations, avec un réglage pour les réduire ; sons, avec un réglage pour les couper
 - [x] Vraie fenêtre, sur un projet d'exemple
-- [ ] Vraie fenêtre, avec une IA qui écrit en même temps
+- [x] Vraie fenêtre, avec une IA qui écrit en même temps
 
 **Pas vérifié** : les sons n'ont pas été écoutés par une personne ; l'arbre lu par un vrai lecteur d'écran
 non plus.

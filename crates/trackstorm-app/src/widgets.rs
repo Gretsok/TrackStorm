@@ -227,7 +227,7 @@ impl<'a> Button<'a> {
             }
             if let Some(count) = self.badge {
                 let center = pos2(x + 9.0, rect.center().y);
-                counter(painter, p, center, count);
+                count_in(painter, center, count, p.run_soft, p.run);
             }
         });
         focus_ring(ui, &response, RADIUS_CONTROL);
@@ -235,17 +235,21 @@ impl<'a> Button<'a> {
     }
 }
 
-/// Compteur orange : ce qui attend, ou des filtres posés.
+/// Compteur orange : ce qui attend une personne, et rien d'autre.
 pub fn counter(painter: &Painter, p: &Palette, center: Pos2, count: usize) -> Rect {
+    count_in(painter, center, count, p.accent, p.on_accent)
+}
+
+fn count_in(painter: &Painter, center: Pos2, count: usize, fill: Color32, ink: Color32) -> Rect {
     let text = if count > 99 {
         "99+".to_owned()
     } else {
         count.to_string()
     };
-    let galley = line(painter, &text, theme::semibold(12.0), p.on_accent, 40.0);
+    let galley = line(painter, &text, theme::semibold(12.0), ink, 40.0);
     let size = vec2((galley.size().x + 11.0).max(20.0), 20.0);
     let rect = Rect::from_center_size(center, size);
-    painter.rect_filled(rect, 10.0, p.accent);
+    painter.rect_filled(rect, 10.0, fill);
     put(
         painter,
         pos2(center.x - galley.size().x / 2.0, center.y),

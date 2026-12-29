@@ -61,7 +61,7 @@ fn usual_width(painter: &egui::Painter, lang: Lang, column: Column) -> f32 {
         }
         Column::Owner => 118.0,
         // Celle-ci prend ce que les autres laissent.
-        Column::News => 170.0,
+        Column::News => 200.0,
         Column::Priority => 106.0,
         Column::Progress => 118.0,
         Column::Images => 96.0,
