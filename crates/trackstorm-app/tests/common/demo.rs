@@ -173,9 +173,8 @@ impl Teller {
 }
 
 fn date(now: Millis, offset: i64) -> Option<String> {
-    let days = (now + offset * DAY) / DAY;
-    let date = chrono::NaiveDate::from_ymd_opt(1970, 1, 1).unwrap();
-    Some((date + chrono::Days::new(days as u64)).to_string())
+    let at = jiff::Timestamp::from_millisecond(now + offset * DAY).unwrap();
+    Some(jiff::tz::Offset::UTC.to_datetime(at).date().to_string())
 }
 
 fn shown(criterion: i64, observed: String) -> NewEvidence {

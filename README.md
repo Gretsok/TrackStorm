@@ -47,7 +47,8 @@ Windows, macOS and Linux · English, French, Italian, German and Spanish · free
 
 The **table** works like a spreadsheet: change a cell where it is, group, sort, filter, search, choose
 your columns, select several tasks at once, move around with the arrow keys. The same tasks are also on
-a **board**, and everything that happens is in the **activity** view.
+a **board**, where you drag a card to approve it or take it, and everything that happened since your last
+visit is in the **activity** view.
 
 ![The same project on a board, in dark mode, with the screenshots of the tasks](docs/images/en/board.png)
 

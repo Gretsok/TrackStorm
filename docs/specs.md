@@ -124,7 +124,7 @@ d'une vraie barrière, un serveur s'ajoute devant les mêmes règles.
 | Secret écrit par erreur | Gardé à jamais | Un humain peut **retirer** le texte ; la trace du retrait reste | Un journal intouchable garderait un mot de passe |
 | Taille des textes | Sans limite | Limites par champ, refus expliqué | Un journal de 5 000 lignes collé en note rend la reprise inutilisable |
 | Expiration à 09 h 56 | « Événement » du système | Calculée à la lecture ; l'événement est écrit à la reprise | Les parties 2 et 5 se contredisaient |
-| « Dernière visite » | En base, avance on ne sait quand | Sur le poste ; avance quand on marque comme vu | Marche aussi en lecture seule, et rien ne se perd en fermant |
+| « Dernière visite » | En base, avance on ne sait quand | Sur le poste ; avance quand on quitte le projet ou l'application | Marche aussi en lecture seule |
 | Membres et rôles | Table et droits applicatifs | Supprimés : un auteur est un nom et un genre | Sans serveur, ces droits ne protégeraient rien |
 | Accès à la base | SQLx, un adaptateur par moteur | La couche SQL d'ArchiBald, un seul code | Déjà écrite, testée, et durcie contre les fichiers piégés |
 
@@ -353,7 +353,8 @@ Une seule couleur vive, l'orange, réservée à ce qui attend une personne : l'�
     valent aussi pour le Kanban et se retrouvent à la réouverture.
   - La cellule où un agent travaille porte son nom.
   - Pas de colonnes inventées par l'utilisateur : le modèle n'en prévoit pas.
-- **Kanban** : les mêmes tâches en colonnes. Glisser une carte obéit aux mêmes règles qu'un bouton.
+- **Kanban** : les mêmes tâches en colonnes. Glisser une carte fait un geste de son menu : seules les
+  colonnes où il y en a un s'éclairent, et on demande lequel s'il y en a plusieurs.
 - **Activité** : la timeline de tout le projet, avec un repère « depuis ta dernière visite ».
 - **Fiche d'une tâche**, à droite du tableau : l'état et l'agent ; ce qu'on attend de la personne ; les
   critères ; puis la **timeline** horodatée, filtrable sur les captures, qui s'agrandissent d'un clic. Un

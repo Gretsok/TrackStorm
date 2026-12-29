@@ -153,6 +153,7 @@ lane_more = "et {n} autres"
 
 # Activité
 show_more = "Voir plus"
+last_visit = "Ta dernière visite"
 image_removed = "Capture retirée"
 image_missing = "Cette capture ne s’affiche pas."
 enlarge = "Agrandir : {caption}"

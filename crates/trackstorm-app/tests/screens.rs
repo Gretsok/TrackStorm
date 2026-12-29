@@ -3,6 +3,8 @@
 mod common;
 
 use common::{App, Options};
+use egui::accesskit::Role;
+use egui_kittest::kittest::Queryable;
 use trackstorm_app::settings::ThemeChoice;
 use trackstorm_i18n::Lang;
 
@@ -75,6 +77,10 @@ fn board() {
 fn feed() {
     let mut app = App::new(Options::default());
     app.click("Vues du projet : Activité");
+    // Ce qui est arrivé depuis la dernière visite se détache du reste.
+    let seen = app.last_event().seq - 3;
+    app.harness.state_mut().mark_visited(seen);
+    app.settle();
     app.snapshot("feed");
 }
 
@@ -153,4 +159,18 @@ fn english() {
     let mut app = App::new(speaking(Lang::En));
     app.click("Waiting for you: 3");
     app.snapshot("english");
+}
+
+/// Une carte tenue à la souris : les colonnes où elle peut aller s'éclairent.
+#[test]
+fn board_held() {
+    let mut app = App::new(Options::default());
+    app.click("Vues du projet : Kanban");
+    let card = app
+        .harness
+        .get_by_role_and_label(Role::Button, "Refaire la page d’accueil");
+    let from = card.rect().center();
+    let lane = app.harness.get_by_label("Terminé : 1").rect().center();
+    app.carry(from, lane + egui::vec2(-30.0, 300.0));
+    app.snapshot("board_held");
 }

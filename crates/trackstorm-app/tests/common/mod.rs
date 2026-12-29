@@ -4,12 +4,12 @@
 pub mod demo;
 mod gpu;
 
-use chrono::FixedOffset;
 use egui::accesskit::Role;
 use egui_kittest::{
-    Harness, Node,
+    Harness, Node, SnapshotOptions,
     kittest::{NodeT, Queryable},
 };
+use jiff::tz::Offset;
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -135,7 +135,7 @@ impl App {
         let services = Services {
             settings_path: Some(settings_path),
             clock: Box::new(move || machine_time() + shift),
-            zone: Zone::Fixed(FixedOffset::east_opt(3600).unwrap()),
+            zone: Zone::Fixed(Offset::constant(1)),
             sound: Box::new(sounds.clone()),
             files: Box::new(files.clone()),
             timing: Timing {
@@ -254,6 +254,18 @@ impl App {
     }
 
     #[track_caller]
+    /// Prend à la souris ce qui est en `from`, le mène en `to` sans le lâcher.
+    pub fn carry(&mut self, from: egui::Pos2, to: egui::Pos2) {
+        self.harness.drag_at(from);
+        self.harness.step();
+        for part in 1..=4 {
+            let at = from + (to - from) * (part as f32 / 4.0);
+            self.harness.hover_at(at);
+            self.harness.step();
+        }
+        self.settle();
+    }
+
     pub fn write(&mut self, name: &str, text: &str) {
         self.node(name).focus();
         self.harness.step();
@@ -314,6 +326,9 @@ impl App {
         // Le pointeur au milieu d'un écran y laisserait un survol.
         self.harness.event(egui::Event::PointerGone);
         self.settle();
-        self.harness.snapshot(name);
+        // Le bord adouci d'une lettre varie un peu d'une carte graphique à l'autre ; un mot ou une
+        // couleur qui change touche bien plus de pixels.
+        let options = SnapshotOptions::new().threshold(1.5).max_failed_pixels(16);
+        self.harness.snapshot_options(name, &options);
     }
 }

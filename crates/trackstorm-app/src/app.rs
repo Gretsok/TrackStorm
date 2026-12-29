@@ -210,7 +210,7 @@ impl TrackStorm {
         let location = SavedLocation::File { path };
         self.warn_if_synchronised(&location);
         let (slot, _) = self.add_or_show(name, location);
-        self.place = Place::Project(slot);
+        self.go(Place::Project(slot));
     }
 
     /// OneDrive et les autres recopient le fichier pendant qu'on l'écrit, et peuvent l'abîmer.
@@ -544,6 +544,7 @@ impl TrackStorm {
         if self.place == place {
             return;
         }
+        self.end_visit();
         self.place = place;
         self.screen.picked.clear();
         self.screen.last_picked = None;
@@ -555,6 +556,24 @@ impl TrackStorm {
         };
         if !stays {
             self.close_card();
+        }
+    }
+
+    /// Ce qui est à l'écran est vu : la prochaine fois, l'activité reprendra de là.
+    fn end_visit(&mut self) {
+        if let Place::Project(slot) = self.place
+            && let Some(project) = self.project_mut(slot)
+            && let Some(last) = project.snapshot.as_ref().and_then(|s| s.events.last())
+        {
+            project.view.visited = last.seq;
+        }
+    }
+
+    /// Pour les captures : comme si la dernière visite s'était arrêtée à cet événement.
+    #[doc(hidden)]
+    pub fn mark_visited(&mut self, seq: trackstorm_core::Seq) {
+        for project in &mut self.projects {
+            project.view.visited = seq;
         }
     }
 
@@ -689,6 +708,10 @@ impl TrackStorm {
         if let Some(size) = size.filter(|s| s.x > 0.0 && s.y > 0.0) {
             self.settings.window = Some([size.x, size.y]);
         }
+        self.write_settings();
+    }
+
+    fn write_settings(&mut self) {
         let saved = |p: &ProjectState| SavedProject {
             name: p.name().to_owned(),
             location: p.location.clone(),
@@ -921,6 +944,11 @@ fn round_off(ui: &Ui, p: &Palette, rect: Rect, floating: bool) {
 }
 
 impl eframe::App for TrackStorm {
+    fn on_exit(&mut self) {
+        self.end_visit();
+        self.write_settings();
+    }
+
     fn logic(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         let focused = ctx.input(|i| i.viewport().focused != Some(false));
         if focused != self.attentive {

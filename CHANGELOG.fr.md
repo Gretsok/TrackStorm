@@ -16,8 +16,9 @@ suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de
 - **Le tableau**, qui s'utilise comme un tableur : on modifie une cellule sur place, on groupe, on trie, on
   filtre, on cherche, on choisit et on élargit ses colonnes, on déplie les sous-tâches, on sélectionne
   plusieurs tâches, on se déplace au clavier.
-- **Le Kanban et l'activité** du projet : les mêmes tâches en colonnes, et tout ce qui s'est passé, jour
-  par jour.
+- **Le Kanban** : les mêmes tâches en colonnes. Glissez une carte pour la valider, la prendre ou la rendre ;
+  seules les colonnes où elle peut aller s'éclairent.
+- **L'activité** du projet, jour par jour, avec un repère à votre dernière visite.
 - **Une timeline par tâche**, avec l'heure et l'auteur de chaque chose, et des captures qui s'ouvrent en
   grand. Écrivez-y un message : l'agent le lit.
 - **Ce qui t'attend** : les questions, le travail à valider et les agents arrêtés, pour tous vos projets.

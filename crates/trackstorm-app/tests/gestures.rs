@@ -3,7 +3,7 @@
 mod common;
 
 use common::{App, NOW, Options};
-use egui::{Key, Modifiers, accesskit::Role};
+use egui::{Key, Modifiers, accesskit::Role, vec2};
 use egui_kittest::kittest::{NodeT, Queryable};
 use trackstorm_app::settings::Settings;
 use trackstorm_core::{
@@ -248,6 +248,38 @@ fn what_agents_do_is_seen_and_heard() {
 }
 
 #[test]
+fn the_activity_says_what_happened_since_the_last_visit() {
+    let mut app = App::new(Options::default());
+    app.click("Vues du projet : Activité");
+    let mark = "Ta dernière visite";
+    assert!(!app.has(mark), "première visite : tout est nouveau");
+    app.click("Ce qui t’attend : 3");
+    app.click("Site de la boulangerie");
+    assert!(!app.has(mark), "rien n'est arrivé");
+
+    app.click("Ce qui t’attend : 3");
+    let id = task(&app.stored(), "Prendre commande pour le lendemain").id;
+    let note = Command::Note {
+        task: id,
+        text: "Les heures de retrait sont affichées.".into(),
+        next_step: String::new(),
+        corrects: None,
+        images: Vec::new(),
+    };
+    app.agent("Vitrine", &note);
+    app.click("Site de la boulangerie");
+    app.until("le compte rendu", |app| {
+        app.has("Les heures de retrait sont affichées.")
+    });
+    assert!(app.has(mark));
+
+    // La fermeture termine la visite : au prochain lancement, tout est vu.
+    eframe::App::on_exit(app.harness.state_mut());
+    let saved = Settings::load(&app.dir.path().join("settings.toml"));
+    assert_eq!(saved.projects[0].view.visited, app.last_event().seq);
+}
+
+#[test]
 fn a_person_writes_to_the_agent() {
     let mut app = App::new(Options::default());
     app.click("Prendre commande pour le lendemain");
@@ -418,6 +450,63 @@ fn the_kanban_and_the_keyboard_open_a_task() {
     assert!(app.has("Fermer la tâche"));
     app.press(Key::Escape);
     assert!(!app.has("Fermer la tâche"));
+}
+
+#[test]
+fn a_card_is_dropped_only_where_a_gesture_leads() {
+    let mut app = App::new(Options::default());
+    app.harness
+        .key_press_modifiers(Modifiers::COMMAND, Key::Num2);
+    app.settle();
+    let lane =
+        |app: &App, name: &str| app.harness.get_by_label(name).rect().center() + vec2(0.0, 420.0);
+    let card = |app: &App, title: &str| {
+        let mut nodes = app
+            .harness
+            .query_all_by(|n| n.role() == Role::Button && n.label().is_some_and(|l| l == title));
+        // Le titre se lit aussi dans le menu, chez l'agent qui y travaille.
+        nodes.next_back().unwrap().rect().center()
+    };
+
+    // Approuvée d'un geste.
+    let (from, to) = (
+        card(&app, "Refaire la page d’accueil"),
+        lane(&app, "Terminé : 1"),
+    );
+    app.carry(from, to);
+    app.harness.drop_at(to);
+    app.settle();
+    app.until("la validation", |app| {
+        task(&app.stored(), "Refaire la page d’accueil").status == Status::Done
+    });
+
+    // Plusieurs gestes mènent à « En cours » : on demande lequel.
+    let (from, to) = (
+        card(&app, "Choisir l’adresse du site"),
+        lane(&app, "En cours : 1"),
+    );
+    app.carry(from, to);
+    app.harness.drop_at(to);
+    app.settle();
+    assert!(app.has("Je m’en occupe") && !app.has("C’est déjà fait"));
+    app.click("Je m’en occupe");
+    app.until("la prise", |app| {
+        task(&app.stored(), "Choisir l’adresse du site").status == Status::InProgress
+    });
+
+    // Une tâche terminée ne se remet pas en cours, et Échap renonce.
+    let before = app.stored();
+    let (from, to) = (card(&app, "Horaires des fêtes"), lane(&app, "En cours : 2"));
+    app.carry(from, to);
+    app.harness.drop_at(to);
+    app.settle();
+    let (from, to) = (card(&app, "Photos des pains"), lane(&app, "Terminé : 2"));
+    app.carry(from, to);
+    app.press(Key::Escape);
+    app.harness.drop_at(to);
+    app.settle();
+    assert!(!app.has("Fermer la tâche"));
+    assert_eq!(app.stored(), before);
 }
 
 #[test]

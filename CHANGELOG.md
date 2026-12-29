@@ -13,8 +13,9 @@ Every change that matters to TrackStorm users, newest first. The format follows
   their work with what they observed. "Connect an AI" gives the line to copy for Claude Code or Codex.
 - **The table**, used like a spreadsheet: change a cell where it is, group, sort, filter, search, choose
   and resize the columns, unfold the subtasks, select several tasks, move around with the keyboard.
-- **The board and the activity** of the project: the same tasks in columns, and everything that happened,
-  day by day.
+- **The board**: the same tasks in columns. Drag a card to approve it, take it or give it back; only the
+  columns where it can go light up.
+- **The activity** of the project, day by day, with a mark at your last visit.
 - **A timeline for each task**, with the time and the author of everything, and screenshots that open
   full size. Write a message there and the agent reads it.
 - **Waiting for you**: the questions, the work to approve and the agents that stopped, for all your

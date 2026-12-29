@@ -4,7 +4,7 @@
 use crate::{
     effects::{Effects, Seen},
     pictures::Pictures,
-    rows::{BandKind, Moment, Row, View},
+    rows::{BandKind, Lane, Moment, Row, View},
     settings::{SavedLocation, Settings},
     snapshot::Snapshot,
     theme::Palette,
@@ -160,6 +160,8 @@ pub enum Prompt {
 #[derive(Clone, Debug, PartialEq)]
 pub enum MenuKind {
     Phase(TaskId),
+    /// Une carte lâchée sur une colonne où plusieurs gestes mènent.
+    Move(TaskId, Lane),
     Owner(Vec<TaskId>),
     Priority(Vec<TaskId>),
     Due(Vec<TaskId>),
@@ -182,7 +184,7 @@ pub struct OpenMenu {
     /// Image où il s'est ouvert : le clic qui l'ouvre ne doit pas le refermer.
     pub since: u64,
     /// Mois montré par le calendrier.
-    pub month: Option<chrono::NaiveDate>,
+    pub month: Option<jiff::civil::Date>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -229,6 +231,7 @@ pub struct Screen {
     pub focus: Option<egui::Id>,
     /// Ligne à montrer dans la feuille : la tâche vient d'être créée ou ouverte d'ailleurs.
     pub reveal: Option<TaskId>,
+    pub held: Option<Held>,
     /// Texte copié à l'instant, pour dire « Copié ».
     pub copied: Option<(String, f64)>,
 }
@@ -237,6 +240,16 @@ impl Screen {
     pub fn draft(&mut self, key: &str) -> &mut String {
         self.drafts.entry(key.to_owned()).or_default()
     }
+}
+
+/// Une carte du Kanban tenue à la souris.
+#[derive(Clone, Copy, Debug)]
+pub struct Held {
+    pub task: TaskId,
+    /// Où on la tient, depuis son coin.
+    pub grip: egui::Vec2,
+    /// Dernière place connue de la souris : elle peut sortir de la fenêtre.
+    pub at: egui::Pos2,
 }
 
 pub enum Action {

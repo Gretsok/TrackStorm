@@ -16,7 +16,7 @@ use egui::{
     text::LayoutJob, vec2,
 };
 use std::sync::Arc;
-use trackstorm_core::{Event, EventBody, Image};
+use trackstorm_core::{Author, Event, EventBody, Image};
 use trackstorm_sound::Cue;
 
 /// Place de l'heure et du rail avant le texte.
@@ -45,11 +45,16 @@ pub fn show(ui: &mut Ui, cx: &mut Cx<'_>, project: &ProjectState) {
                     let told = snapshot.events.iter().rev();
                     let mut told = told.filter(|e| !snapshot.is_told_later(e)).peekable();
                     let mut day = None;
+                    let mut news = has_news(cx, project, &snapshot);
                     for shown in 1..=limit {
                         let Some(event) = told.next() else {
                             break;
                         };
                         let this = cx.zone.day(event.at);
+                        if news && event.seq <= project.view.visited {
+                            news = false;
+                            last_visit(ui, cx);
+                        }
                         if day != Some(this) {
                             day = Some(this);
                             ui.add_space(6.0);
@@ -66,6 +71,27 @@ pub fn show(ui: &mut Ui, cx: &mut Cx<'_>, project: &ProjectState) {
                     }
                 });
         });
+}
+
+/// D'autres ont-ils fait quelque chose depuis la dernière visite ?
+fn has_news(cx: &Cx<'_>, project: &ProjectState, snapshot: &Snapshot) -> bool {
+    let visited = project.view.visited;
+    let mut new = snapshot.events.iter().rev().take_while(|e| e.seq > visited);
+    visited > 0 && new.any(|e| !matches!(&e.by, Author::Human(name) if name == cx.me))
+}
+
+/// Un filet entre ce qui est nouveau, au-dessus, et ce qui était déjà là.
+fn last_visit(ui: &mut Ui, cx: &Cx<'_>) {
+    ui.add_space(4.0);
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::hover());
+    let text = cx.tr("app.last_visit");
+    let (font, color) = (theme::medium(SMALL), cx.p.run);
+    let end = widgets::put_text(ui.painter(), rect.left_center(), text, font, color, 300.0);
+    let line = Stroke::new(1.0, cx.p.run.gamma_multiply(0.45));
+    let y = rect.center().y.round() + 0.5;
+    ui.painter().hline(end + 10.0..=rect.right(), y, line);
+    widgets::spoken(ui, rect, Id::unique("last-visit"), text);
+    ui.add_space(10.0);
 }
 
 pub fn more(ui: &mut Ui, cx: &mut Cx<'_>) {

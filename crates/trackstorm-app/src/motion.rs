@@ -150,6 +150,26 @@ pub fn glide_rect(ctx: &Context, id: Id, target: Rect) -> Rect {
     )
 }
 
+/// Pose ce rectangle ici, sans glisser : c'est de là qu'il repartira.
+pub fn place_rect(ctx: &Context, id: Id, at: Rect) {
+    let pass = ctx.cumulative_pass_nr();
+    let values = [
+        ("x0", at.min.x),
+        ("y0", at.min.y),
+        ("x1", at.max.x),
+        ("y1", at.max.y),
+    ];
+    for (name, target) in values {
+        let glide = Glide {
+            pass,
+            from: target,
+            target,
+            start: f64::MIN,
+        };
+        ctx.data_mut(|d| d.insert_temp(id.with(name).with("glide"), glide));
+    }
+}
+
 /// Valeur qui glisse vers 1 quand `on`, vers 0 sinon (survol, focus, dépliage).
 pub fn toggle_progress(ctx: &Context, id: Id, on: bool, duration: f32) -> f32 {
     let duration = if are_animations_enabled(ctx) {

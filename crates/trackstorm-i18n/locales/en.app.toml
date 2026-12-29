@@ -148,6 +148,7 @@ lane_done = "Done"
 lane_more = "and {n} more"
 
 show_more = "Show more"
+last_visit = "Your last visit"
 image_removed = "Screenshot removed"
 image_missing = "This screenshot can’t be shown."
 enlarge = "Enlarge: {caption}"

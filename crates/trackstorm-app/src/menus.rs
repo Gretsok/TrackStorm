@@ -7,7 +7,7 @@ use crate::{
     header::{due_key, group_by_key},
     icons::{Icon, phase_glyph, priority_bars},
     motion,
-    rows::{Column, DueFilter, GroupBy, View},
+    rows::{Column, DueFilter, GroupBy, Lane, View},
     said::{phase_key, priority_key, priority_level},
     settings::{SoundChoice, ThemeChoice},
     sheet::{self, column_key, human, update},
@@ -16,6 +16,7 @@ use crate::{
     theme::{self, BODY, SMALL},
     when,
     widgets::{self, Field},
+    worker::Slot,
 };
 use egui::{
     Align2, Id, Key, LayerId, Popup, PopupCloseBehavior, PopupKind, Rect, RectAlign, Response,
@@ -40,6 +41,91 @@ enum Lead<'a> {
     Phase(Phase),
     Priority(Priority),
     Who(&'a Snapshot, Author),
+}
+
+/// Ce qu'une personne peut faire de l'état d'une tâche : jamais un état choisi librement.
+#[derive(Clone, Copy, Debug)]
+pub struct Step {
+    /// L'état où il mène.
+    pub to: Phase,
+    label: &'static str,
+    gesture: Gesture,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Gesture {
+    Claim,
+    Approve,
+    /// Ouvre la fiche, où tout est déjà écrit.
+    Open,
+    /// Ouvre la fiche sur le texte à donner à un agent.
+    Relay,
+    /// Ouvre la fiche sur une question : un motif, ce qui a été fait…
+    Ask(Prompt),
+}
+
+/// Les gestes permis sur l'état de `task`, du plus courant au plus rare.
+pub fn steps(cx: &Cx<'_>, project: &ProjectState, snapshot: &Snapshot, task: &Task) -> Vec<Step> {
+    let rules = &snapshot.project;
+    let mine = matches!(task.owner().map(|p| &p.who), Some(Author::Human(n)) if n == cx.me);
+    let mut list = Vec::new();
+    let mut can = |to, label, gesture| list.push(Step { to, label, gesture });
+    match rules.phase(task, cx.moment(project).now) {
+        Phase::Todo => {
+            if rules.obstacles_to_start(task).is_empty() {
+                can(Phase::InProgress, "app.i_do_it", Gesture::Claim);
+            }
+            can(Phase::InProgress, "app.give_to_agent", Gesture::Relay);
+            let finish = Gesture::Ask(Prompt::Finish);
+            can(Phase::Done, "app.already_done", finish);
+        }
+        Phase::InProgress => {
+            can(Phase::Done, "app.finished", Gesture::Ask(Prompt::Finish));
+            if mine {
+                can(Phase::Todo, "app.give_back", Gesture::Ask(Prompt::Release));
+            }
+        }
+        Phase::Review => {
+            if rules.obstacles_to_close(task).is_empty() {
+                can(Phase::Done, "app.approve", Gesture::Approve);
+            }
+            let back = Gesture::Ask(Prompt::SendBack);
+            can(Phase::InProgress, "app.something_missing", back);
+        }
+        Phase::Question => can(Phase::InProgress, "app.answer_question", Gesture::Open),
+        Phase::Stopped => {
+            can(Phase::InProgress, "app.relaunch", Gesture::Relay);
+            can(Phase::InProgress, "app.i_do_it", Gesture::Claim);
+            let finish = Gesture::Ask(Prompt::Finish);
+            can(Phase::Done, "app.already_done", finish);
+        }
+        Phase::Done | Phase::Cancelled => {
+            can(Phase::Todo, "app.reopen", Gesture::Ask(Prompt::Reopen));
+        }
+    }
+    if task.status.is_open() {
+        let cancel = Gesture::Ask(Prompt::Cancel);
+        can(Phase::Cancelled, "app.cancel_task", cancel);
+    }
+    list
+}
+
+impl Step {
+    pub fn take(self, cx: &mut Cx<'_>, slot: Slot, task: &Task) {
+        match self.gesture {
+            Gesture::Claim => cx.run(slot, ask::claim(task), Cue::Press),
+            Gesture::Approve => ask::approve(cx, slot, task),
+            Gesture::Open => cx.push(Action::Open(slot, task.id)),
+            Gesture::Relay => {
+                cx.push(Action::Open(slot, task.id));
+                cx.screen.relay = Some(task.id);
+            }
+            Gesture::Ask(prompt) => {
+                cx.push(Action::Open(slot, task.id));
+                ask::open_prompt(cx, slot, task, prompt);
+            }
+        }
+    }
 }
 
 struct Menu<'a, 'b, 'c> {
@@ -155,7 +241,7 @@ fn draw(ui: &Ui, cx: &mut Cx<'_>, menu: &OpenMenu, project: Option<&ProjectState
 
 fn title(cx: &Cx<'_>, menu: &OpenMenu) -> String {
     let key = match &menu.kind {
-        MenuKind::Phase(_) => "app.change_phase",
+        MenuKind::Phase(_) | MenuKind::Move(..) => "app.change_phase",
         MenuKind::Owner(_) => "app.assign_to",
         MenuKind::Priority(_) => "column.priority",
         MenuKind::Due(_) => "column.due",
@@ -291,7 +377,11 @@ impl Menu<'_, '_, '_> {
         let task = |id: &TaskId| snapshot.project.task(*id);
         match &menu.kind {
             MenuKind::Phase(id) => match task(id) {
-                Some(task) => self.phase(snapshot, task),
+                Some(task) => self.phase(snapshot, task, None),
+                None => self.close = true,
+            },
+            MenuKind::Move(id, lane) => match task(id) {
+                Some(task) => self.phase(snapshot, task, Some(*lane)),
                 None => self.close = true,
             },
             MenuKind::Task(id) => match task(id) {
@@ -353,89 +443,19 @@ impl Menu<'_, '_, '_> {
 
     // --- État ---
 
-    fn phase(&mut self, snapshot: &Snapshot, task: &Task) {
-        let project = &snapshot.project;
-        let now = self.cx.moment(self.project).now;
-        let phase = project.phase(task, now);
-        let mine =
-            matches!(task.owner().map(|p| &p.who), Some(Author::Human(n)) if n == self.cx.me);
-        let ready = project.obstacles_to_start(task).is_empty();
+    /// Les gestes permis ; `lane` ne garde que ceux qui mènent à cette colonne du Kanban.
+    fn phase(&mut self, snapshot: &Snapshot, task: &Task, lane: Option<Lane>) {
         let slot = self.slot();
         let lang = self.cx.lang;
-        let tr = |key| lang.tr(key);
-        let state = |phase| lang.tr(phase_key(phase));
-        let mut n = 0;
-        let mut step = |menu: &mut Self, phase, label: &str| {
-            n += 1;
-            menu.pick(n, Lead::Phase(phase), label, state(phase), None)
-        };
-        let open = |menu: &mut Self| {
-            menu.close = true;
-            menu.cx.push(Action::Open(slot, task.id));
-        };
-        match phase {
-            Phase::Todo => {
-                if ready && step(self, Phase::InProgress, tr("app.i_do_it")) {
-                    self.run(vec![ask::claim(task)], Cue::Press);
-                }
-                if step(self, Phase::InProgress, tr("app.give_to_agent")) {
-                    open(self);
-                    self.cx.screen.relay = Some(task.id);
-                }
-                if step(self, Phase::Done, tr("app.already_done")) {
-                    open(self);
-                    ask::open_prompt(self.cx, slot, task, Prompt::Finish);
-                }
+        let kept = steps(self.cx, self.project, snapshot, task)
+            .into_iter()
+            .filter(|step| lane.is_none_or(|lane| lane.holds(step.to)));
+        for (i, step) in kept.enumerate() {
+            let (label, state) = (lang.tr(step.label), lang.tr(phase_key(step.to)));
+            if self.pick(i + 1, Lead::Phase(step.to), label, state, None) {
+                self.close = true;
+                step.take(self.cx, slot, task);
             }
-            Phase::InProgress => {
-                if step(self, Phase::Done, tr("app.finished")) {
-                    open(self);
-                    ask::open_prompt(self.cx, slot, task, Prompt::Finish);
-                }
-                if mine && step(self, Phase::Todo, tr("app.give_back")) {
-                    open(self);
-                    ask::open_prompt(self.cx, slot, task, Prompt::Release);
-                }
-            }
-            Phase::Review => {
-                let closable = project.obstacles_to_close(task).is_empty();
-                if closable && step(self, Phase::Done, tr("app.approve")) {
-                    self.close = true;
-                    ask::approve(self.cx, slot, task);
-                }
-                if step(self, Phase::InProgress, tr("app.something_missing")) {
-                    open(self);
-                    ask::open_prompt(self.cx, slot, task, Prompt::SendBack);
-                }
-            }
-            Phase::Question => {
-                if step(self, Phase::InProgress, tr("app.answer_question")) {
-                    open(self);
-                }
-            }
-            Phase::Stopped => {
-                if step(self, Phase::InProgress, tr("app.relaunch")) {
-                    open(self);
-                    self.cx.screen.relay = Some(task.id);
-                }
-                if step(self, Phase::InProgress, tr("app.i_do_it")) {
-                    self.run(vec![ask::claim(task)], Cue::Press);
-                }
-                if step(self, Phase::Done, tr("app.already_done")) {
-                    open(self);
-                    ask::open_prompt(self.cx, slot, task, Prompt::Finish);
-                }
-            }
-            Phase::Done | Phase::Cancelled => {
-                if step(self, Phase::Todo, tr("app.reopen")) {
-                    open(self);
-                    ask::open_prompt(self.cx, slot, task, Prompt::Reopen);
-                }
-            }
-        }
-        if task.status.is_open() && step(self, Phase::Cancelled, tr("app.cancel_task")) {
-            open(self);
-            ask::open_prompt(self.cx, slot, task, Prompt::Cancel);
         }
     }
 
@@ -908,19 +928,18 @@ pub fn all_tags(snapshot: &Snapshot) -> BTreeSet<String> {
 // --- Calendrier ---
 
 enum Pick {
-    Day(chrono::NaiveDate),
-    Month(chrono::NaiveDate),
+    Day(jiff::civil::Date),
+    Month(jiff::civil::Date),
 }
 
 fn calendar(
     ui: &mut Ui,
     cx: &Cx<'_>,
     base: Id,
-    month: chrono::NaiveDate,
-    today: chrono::NaiveDate,
-    selected: Option<chrono::NaiveDate>,
+    month: jiff::civil::Date,
+    today: jiff::civil::Date,
+    selected: Option<jiff::civil::Date>,
 ) -> Option<Pick> {
-    use chrono::Datelike;
     let p = cx.p;
     let mut picked = None;
     ui.add_space(5.0);

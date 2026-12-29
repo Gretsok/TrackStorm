@@ -48,7 +48,8 @@ Windows, macOS et Linux · français, anglais, italien, allemand et espagnol · 
 
 Le **tableau** s'utilise comme un tableur : on modifie une cellule sur place, on groupe, on trie, on
 filtre, on cherche, on choisit ses colonnes, on sélectionne plusieurs tâches, on se déplace avec les
-flèches. Les mêmes tâches existent aussi en **Kanban**, et tout ce qui se passe est dans **Activité**.
+flèches. Les mêmes tâches existent aussi en **Kanban**, où l'on glisse une carte pour la valider ou la
+prendre, et ce qui est arrivé depuis votre dernière visite est dans **Activité**.
 
 ![Le même projet en Kanban, dans le thème sombre, avec les captures des tâches](docs/images/fr/board.png)
 

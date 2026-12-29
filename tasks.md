@@ -108,11 +108,11 @@ dans une sauvegarde. L'une d'elles, retirée d'une copie, n'y était plus.
 - [x] Gestes humains, dont le texte à copier pour qu'une IA reprenne une tâche
 - [x] « Connecter une IA » ; réglages ; alerte pour un dossier synchronisé
 - [x] Clavier, noms accessibles, captures de référence regardées
+- [x] Glisser une carte du Kanban : seules les colonnes où un geste mène s'éclairent
+- [x] « Ta dernière visite », dans l'activité
 - [x] Animations, avec un réglage pour les réduire ; sons, avec un réglage pour les couper
 - [x] Vraie fenêtre, sur un projet d'exemple
 - [ ] Vraie fenêtre, avec une IA qui écrit en même temps
-- [ ] « Depuis ma dernière visite »
-- [ ] Glisser une carte du Kanban ; l'état se change par son menu en attendant
 
 **Pas vérifié** : les sons n'ont pas été écoutés par une personne ; l'arbre lu par un vrai lecteur d'écran
 non plus.

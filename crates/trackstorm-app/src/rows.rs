@@ -7,7 +7,7 @@ use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
 };
-use trackstorm_core::{Author, Event, Millis, Phase, Priority, Task, TaskId, fold};
+use trackstorm_core::{Author, Event, Millis, Phase, Priority, Seq, Task, TaskId, fold};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -143,6 +143,9 @@ pub struct View {
     #[serde(skip)]
     pub open_tasks: HashSet<TaskId>,
     pub filter: Filter,
+    /// Dernier événement montré quand on a quitté ce projet : l'activité dit ce qui est arrivé
+    /// depuis. Zéro : jamais visité.
+    pub visited: Seq,
 }
 
 impl View {
