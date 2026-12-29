@@ -175,6 +175,11 @@ jobs:
           # Ce qui sera téléchargé démarre au moins sur la machine qui l'a compilé.
           "$dir/trackstorm-cli$exe" --version
           "$dir/trackstorm-mcp$exe" --version
+          # Un Windows neuf n'a pas ce fichier de Microsoft (voir .cargo/config.toml).
+          if [ "$RUNNER_OS" = Windows ] && grep -qai 'vcruntime140' "$dir"/*.exe; then
+            echo "::error::Un exécutable réclame VCRUNTIME140.dll"
+            exit 1
+          fi
           case "$RUNNER_OS" in
             Windows) 7z a -tzip "dist/TrackStorm-$TARGET.zip" TrackStorm ;;
             Linux) tar -czf "dist/TrackStorm-$TARGET.tar.gz" TrackStorm ;;
