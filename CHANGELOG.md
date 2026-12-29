@@ -6,6 +6,8 @@ Every change that matters to TrackStorm users, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-29
+
 ### Added
 
 - **A project that your AI agents keep up to date.** Through the included MCP server, they create the
@@ -26,3 +28,6 @@ Every change that matters to TrackStorm users, newest first. The format follows
 - **Five languages**: English, French, Italian, German and Spanish.
 - **Work as a team** by putting the project in a PostgreSQL database.
 - **A command line** for the same gestures, and for copies and restores of a project.
+
+[Unreleased]: https://github.com/Gretsok/TrackStorm/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Gretsok/TrackStorm/releases/tag/v0.1.0

@@ -7,6 +7,8 @@ suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de
 
 ## [Non publié]
 
+## [0.1.0] - 2026-12-29
+
 ### Ajouts
 
 - **Un projet que vos agents IA tiennent à jour.** Par le serveur MCP fourni, ils créent les tâches, les
@@ -28,3 +30,6 @@ suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de
 - **Cinq langues** : français, anglais, italien, allemand et espagnol.
 - **Le travail en équipe**, en mettant le projet dans une base PostgreSQL.
 - **Une ligne de commande** pour les mêmes gestes, et pour copier ou restaurer un projet.
+
+[Non publié]: https://github.com/Gretsok/TrackStorm/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Gretsok/TrackStorm/releases/tag/v0.1.0
