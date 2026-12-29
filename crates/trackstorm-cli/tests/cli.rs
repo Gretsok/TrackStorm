@@ -154,8 +154,20 @@ fn smtp_42_is_followed_from_the_terminal() {
     );
 
     // L'IA s'arrête ; une autre reprend, puis soumet.
+    let note = Command::Note {
+        task,
+        text: "Le fichier est écrit".into(),
+        next_step: "Couper le courant au milieu d'un envoi".into(),
+        corrects: None,
+        images: vec![],
+    };
+    act(&mut store, &a, note);
     let Actor::Agent(session) = a else { panic!() };
     store.end_sessions(&[session]).unwrap();
+    contains(
+        &desk.ok(&["show", "2"]),
+        &["Par où continuer : Couper le courant"],
+    );
     contains(
         &desk.ok(&["status"]),
         &["[À reprendre]", "Agent A (S1), partie"],
@@ -204,6 +216,8 @@ fn smtp_42_is_followed_from_the_terminal() {
         &shown,
         &["a repris la tâche à Agent A (S1)", "a terminé la tâche"],
     );
+    // Il n'y a plus rien à continuer.
+    assert!(!desk.ok(&["show", "2"]).contains("Par où continuer : "));
 
     // Une restauration rend exactement la même fiche.
     let backup = desk.path("copie.trackstorm");

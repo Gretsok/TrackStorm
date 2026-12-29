@@ -376,10 +376,7 @@ impl<'a> View<'a> {
             )
             .add("decisions", lines(texts.decisions, usize::MAX))
             .add("messages", lines(texts.messages, usize::MAX))
-            .add(
-                "resume_point",
-                task.resume_point.as_ref().map(|t| self.stamped(t)),
-            )
+            .add("resume_point", task.next_step().map(|t| self.stamped(t)))
             .add("summary", task.summary.as_ref().map(|t| self.stamped(t)))
             .add("criteria", criteria)
             .add(missing.0, self.obstacles(missing.1))

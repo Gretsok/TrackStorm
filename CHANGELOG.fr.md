@@ -7,6 +7,11 @@ suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de
 
 ## [Non publié]
 
+### Corrections
+
+- Un agent qui aide sur la tâche d'un autre n'est plus affiché « Sans tâche ».
+- Une tâche soumise ou terminée n'indique plus par où continuer.
+
 ## [0.1.0] - 2026-12-29
 
 ### Ajouts
