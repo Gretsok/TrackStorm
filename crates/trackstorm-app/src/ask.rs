@@ -10,7 +10,7 @@ use crate::{
     theme::{self, BODY, Palette, RADIUS_CONTROL, SMALL},
     widgets::{self, Button, Look},
 };
-use egui::{Id, Response, Sense, Stroke, StrokeKind, Ui, vec2};
+use egui::{Id, PointerButton, Response, Sense, Stroke, StrokeKind, Ui, vec2};
 use trackstorm_core::{Command, Expected, Phase, Status, Task, TaskPatch};
 use trackstorm_sound::{Cue, Sound};
 use trackstorm_text::Phrases;
@@ -20,6 +20,7 @@ pub fn draft_key(slot: u64, task: &Task, prompt: Prompt) -> String {
     format!("ask:{slot}:{}:{prompt:?}", task.id)
 }
 
+/// `steady` : rien n'a bougé à l'instant autour de cette demande, voir `motion::is_steady`.
 pub fn show(
     ui: &mut Ui,
     cx: &mut Cx<'_>,
@@ -27,15 +28,25 @@ pub fn show(
     snapshot: &Snapshot,
     task: &Task,
     expected: Expected,
+    steady: bool,
 ) {
     ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-    match expected {
-        Expected::Answer(number) => question(ui, cx, project, snapshot, task, number),
-        Expected::Review => review(ui, cx, project, task),
+    // Les boutons sont ceux de cette demande, pas de sa place : quand elle s'en va, la suivante
+    // n'hérite ni du clic commencé, ni du focus du clavier.
+    let own = (project.slot, task.id, format!("{expected:?}"));
+    ui.push_id(own, |ui| match expected {
+        Expected::Answer(number) => question(ui, cx, project, snapshot, task, number, steady),
+        Expected::Review => review(ui, cx, project, task, steady),
         Expected::Resume => resume(ui, cx, snapshot, task),
-        Expected::FixPrerequisite => fix_prerequisite(ui, cx, project, snapshot, task),
-        Expected::DoIt => do_it(ui, cx, project, snapshot, task),
-    }
+        Expected::FixPrerequisite => fix_prerequisite(ui, cx, project, snapshot, task, steady),
+        Expected::DoIt => do_it(ui, cx, project, snapshot, task, steady),
+    });
+}
+
+/// Un clic qui décide à la place de la personne. À la souris, il ne compte pas sur ce qui vient de
+/// se déplacer sous le pointeur ; le clavier vise un bouton précis.
+fn decides(response: &Response, steady: bool) -> bool {
+    response.clicked() && (steady || !response.clicked_by(PointerButton::Primary))
 }
 
 fn strong(ui: &mut Ui, cx: &Cx<'_>, text: &str) {
@@ -53,6 +64,7 @@ fn question(
     snapshot: &Snapshot,
     task: &Task,
     number: i64,
+    steady: bool,
 ) {
     let Some(question) = task.questions.iter().find(|q| q.number == number) else {
         return;
@@ -80,7 +92,7 @@ fn question(
             let id = Id::unique("option")
                 .with((slot, number, i))
                 .with(ui.scope_id());
-            if choice(ui, cx.p, id, option, i == 0, long).clicked() {
+            if decides(&choice(ui, cx.p, id, option, i == 0, long), steady) {
                 chosen = Some(option.clone());
             }
         }
@@ -137,7 +149,7 @@ fn choice(ui: &mut Ui, p: &Palette, id: Id, text: &str, main: bool, full: bool) 
     response
 }
 
-fn review(ui: &mut Ui, cx: &mut Cx<'_>, project: &ProjectState, task: &Task) {
+fn review(ui: &mut Ui, cx: &mut Cx<'_>, project: &ProjectState, task: &Task, steady: bool) {
     strong(ui, cx, cx.tr("app.review_ask"));
     if let Some(summary) = &task.summary {
         widgets::paragraph(ui, &summary.text, theme::regular(BODY), cx.p.ink);
@@ -147,11 +159,8 @@ fn review(ui: &mut Ui, cx: &mut Cx<'_>, project: &ProjectState, task: &Task) {
         return prompt_box(ui, cx, slot, task, Prompt::SendBack, true);
     }
     ui.horizontal_wrapped(|ui| {
-        if Button::new(cx.tr("app.approve"), Look::Main)
-            .big()
-            .show(ui)
-            .clicked()
-        {
+        let button = Button::new(cx.tr("app.approve"), Look::Main).big();
+        if decides(&button.show(ui), steady) {
             approve(cx, slot, task);
         }
         let label = cx.tr("app.something_missing");
@@ -245,6 +254,7 @@ fn fix_prerequisite(
     project: &ProjectState,
     snapshot: &Snapshot,
     task: &Task,
+    steady: bool,
 ) {
     let tasks = task
         .requires
@@ -256,11 +266,8 @@ fn fix_prerequisite(
         strong(ui, cx, &text);
     }
     quiet(ui, cx, cx.tr("app.prerequisite_help"));
-    if Button::new(cx.tr("app.remove_link"), Look::Main)
-        .big()
-        .show(ui)
-        .clicked()
-    {
+    let button = Button::new(cx.tr("app.remove_link"), Look::Main).big();
+    if decides(&button.show(ui), steady) {
         let patch = TaskPatch {
             remove_requires: cancelled.iter().map(|t| t.id).collect(),
             ..TaskPatch::default()
@@ -269,7 +276,14 @@ fn fix_prerequisite(
     }
 }
 
-fn do_it(ui: &mut Ui, cx: &mut Cx<'_>, project: &ProjectState, snapshot: &Snapshot, task: &Task) {
+fn do_it(
+    ui: &mut Ui,
+    cx: &mut Cx<'_>,
+    project: &ProjectState,
+    snapshot: &Snapshot,
+    task: &Task,
+    steady: bool,
+) {
     let slot = project.slot;
     strong(ui, cx, cx.tr("app.yours"));
     let prompt = cx
@@ -283,14 +297,11 @@ fn do_it(ui: &mut Ui, cx: &mut Cx<'_>, project: &ProjectState, snapshot: &Snapsh
     let todo = task.status == Status::Todo;
     let ready = snapshot.project.obstacles_to_start(task).is_empty();
     ui.horizontal_wrapped(|ui| {
-        if todo
-            && ready
-            && Button::new(cx.tr("app.start"), Look::Main)
-                .big()
-                .show(ui)
-                .clicked()
-        {
-            cx.run(slot, claim(task), Cue::Press);
+        if todo && ready {
+            let button = Button::new(cx.tr("app.start"), Look::Main).big();
+            if decides(&button.show(ui), steady) {
+                cx.run(slot, claim(task), Cue::Press);
+            }
         }
         let look = if todo && ready {
             Look::Edged

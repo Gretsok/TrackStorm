@@ -17,6 +17,12 @@ pub fn count(projects: &[ProjectState]) -> usize {
 pub fn show(ui: &mut Ui, cx: &mut Cx<'_>, projects: &[ProjectState]) {
     let p = cx.p;
     let total = count(projects);
+    let items = sorted(projects);
+    let shown: Vec<_> = items
+        .iter()
+        .map(|(project, w)| (project.slot, w.task, w.since, format!("{:?}", w.expected)))
+        .collect();
+    let steady = motion::is_steady(ui.ctx(), Id::unique("inbox"), Id::unique(shown));
     ScrollArea::vertical()
         .id_salt("inbox")
         .auto_shrink(false)
@@ -47,8 +53,8 @@ pub fn show(ui: &mut Ui, cx: &mut Cx<'_>, projects: &[ProjectState]) {
                     .filter(|p| !p.summary.inbox.is_empty())
                     .count()
                     > 1;
-                for (project, waiting) in sorted(projects) {
-                    item(ui, cx, project, waiting, several);
+                for (project, waiting) in items {
+                    item(ui, cx, project, waiting, several, steady);
                     ui.add_space(12.0);
                 }
             });
@@ -66,7 +72,14 @@ fn sorted(projects: &[ProjectState]) -> Vec<(&ProjectState, Waiting)> {
     items
 }
 
-fn item(ui: &mut Ui, cx: &mut Cx<'_>, project: &ProjectState, waiting: Waiting, several: bool) {
+fn item(
+    ui: &mut Ui,
+    cx: &mut Cx<'_>,
+    project: &ProjectState,
+    waiting: Waiting,
+    several: bool,
+    steady: bool,
+) {
     let Some(snapshot) = project.snapshot.clone() else {
         return;
     };
@@ -122,7 +135,7 @@ fn item(ui: &mut Ui, cx: &mut Cx<'_>, project: &ProjectState, waiting: Waiting, 
                     cx.push(Action::Open(slot, task.id));
                 }
                 ui.add_space(4.0);
-                ask::show(ui, cx, project, &snapshot, task, waiting.expected);
+                ask::show(ui, cx, project, &snapshot, task, waiting.expected, steady);
             });
         });
     });

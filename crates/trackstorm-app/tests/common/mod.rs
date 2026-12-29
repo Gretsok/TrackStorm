@@ -67,6 +67,8 @@ pub struct Options {
     pub journal: i64,
     /// Pixels par point.
     pub scale: f32,
+    /// Entre deux relectures du projet.
+    pub look_every: Duration,
 }
 
 impl Default for Options {
@@ -83,6 +85,7 @@ impl Default for Options {
             extra: 0,
             journal: 0,
             scale: 1.0,
+            look_every: Duration::from_millis(20),
         }
     }
 }
@@ -142,8 +145,8 @@ impl App {
             sound: Box::new(sounds.clone()),
             files: Box::new(files.clone()),
             timing: Timing {
-                attentive: Duration::from_millis(20),
-                idle: Duration::from_millis(20),
+                attentive: options.look_every,
+                idle: options.look_every,
                 retry: Duration::from_millis(50),
                 clock_shift: shift,
             },
@@ -248,6 +251,22 @@ impl App {
     pub fn click(&mut self, name: &str) {
         self.node(name).click();
         self.settle();
+    }
+
+    /// Clique à cet endroit, quoi qu'il s'y trouve.
+    pub fn click_at(&mut self, at: egui::Pos2) {
+        self.harness.hover_at(at);
+        self.harness.drag_at(at);
+        self.harness.drop_at(at);
+        self.settle();
+    }
+
+    /// Laisse passer ce temps à l'écran.
+    pub fn pass(&mut self, seconds: f64) {
+        let end = self.ctx().input(|i| i.time) + seconds;
+        while self.ctx().input(|i| i.time) < end {
+            self.harness.step();
+        }
     }
 
     /// Fait défiler jusqu'à cet élément.
