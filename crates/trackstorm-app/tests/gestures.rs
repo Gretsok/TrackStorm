@@ -10,6 +10,7 @@ use trackstorm_core::{
     Author, Command, EventBody, Phase, Priority, Project, QuestionOutcome, Status, Task,
 };
 use trackstorm_sound::Cue;
+use trackstorm_store::{Location, Store};
 
 fn task<'a>(project: &'a Project, title: &str) -> &'a Task {
     let mut tasks = project.all_tasks();
@@ -380,6 +381,22 @@ fn a_project_in_a_synchronised_folder_gets_a_lasting_warning() {
     assert!(app.has(&warning));
     app.click("Fermer le message");
     assert!(!app.has(&warning));
+}
+
+#[test]
+fn a_copy_of_an_open_project_is_not_opened_beside_it() {
+    let mut app = App::new(Options::default());
+    let copy = app.dir.path().join("Copie.trackstorm");
+    Store::backup(&Location::Sqlite(app.path()), &copy).unwrap();
+    *app.files.0.lock().unwrap() = Some(copy);
+    app.click("Ajouter un projet");
+    app.click("Ouvrir un projet");
+    // Deux copies s'écarteraient l'une de l'autre sans que personne le voie.
+    app.until("l'explication", |app| app.has("est déjà ouvert"));
+    app.harness.step();
+    let menu = app.harness.query_all_by_label("Site de la boulangerie");
+    assert_eq!(menu.count(), 1, "{}", app.names());
+    assert!(app.has("Prendre commande pour le lendemain"), "l'original");
 }
 
 #[test]

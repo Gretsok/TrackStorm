@@ -44,6 +44,7 @@ fn a_capture_is_read_back_from_any_connection() {
             Some((ImageFormat::Jpeg, SECOND.into()))
         );
         assert_eq!(read(&mut store, 3), None);
+        store.refresh().unwrap();
         let captions: Vec<_> = images_of(&mut store)
             .into_iter()
             .map(|i| i.caption)

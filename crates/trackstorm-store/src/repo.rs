@@ -568,8 +568,13 @@ pub struct EventFilter {
     pub limit: i64,
 }
 
-pub(crate) fn read_events(c: &mut Connection, filter: &EventFilter) -> Result<Vec<Event>> {
-    let (mut conditions, mut values) = (vec!["1 = 1".to_owned()], Vec::<Value>::new());
+/// Le journal, jusqu'à `last_seq` compris.
+pub(crate) fn read_events(
+    c: &mut Connection,
+    filter: &EventFilter,
+    last_seq: Seq,
+) -> Result<Vec<Event>> {
+    let (mut conditions, mut values) = (vec!["seq <= ?".to_owned()], vec![last_seq.into()]);
     let mut add = |condition: &str, value: Value| {
         conditions.push(condition.to_owned());
         values.push(value);

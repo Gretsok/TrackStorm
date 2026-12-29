@@ -102,6 +102,30 @@ fn simultaneous_notes_all_arrive_once_in_a_stable_order() {
 }
 
 #[test]
+fn the_log_stops_where_the_known_state_stops() {
+    for place in places() {
+        let mut reader = create(&place);
+        create_task(&mut reader, &lea(), new_task("Connue"));
+        let mut writer = Store::open(&place.location).unwrap();
+        create_task(&mut writer, &lea(), new_task("Écrite entre deux lectures"));
+
+        // Sans cela, l'appelant prendrait l'événement tout de suite, puis encore en relisant.
+        let all = EventFilter {
+            limit: 100,
+            ..Default::default()
+        };
+        let known = reader.project().last_seq;
+        assert_eq!(reader.events(&all).unwrap().last().unwrap().seq, known);
+        reader.refresh().unwrap();
+        let after = EventFilter {
+            after: Some(known),
+            ..all
+        };
+        assert_eq!(reader.events(&after).unwrap().len(), 1);
+    }
+}
+
+#[test]
 fn a_killed_process_leaves_no_half_written_change() {
     for place in places() {
         let mut store = create(&place);

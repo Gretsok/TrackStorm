@@ -25,7 +25,7 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use trackstorm_core::{Actor, Command, EventBody, Millis, NewTask, TaskId};
+use trackstorm_core::{Actor, Command, EventBody, Millis, NewTask, Project, TaskId};
 use trackstorm_sound::{Cue, Sound, SoundOutput, Speaker};
 use trackstorm_store::Location;
 use trackstorm_text::Phrases;
@@ -223,6 +223,28 @@ impl TrackStorm {
         }
     }
 
+    /// Une copie d'un projet déjà ouvert ne s'ouvre pas à côté : les deux s'écarteraient sans que
+    /// personne le voie. On montre l'autre, et on dit où il est.
+    fn is_a_copy(&mut self, slot: Slot, project: &Project) -> bool {
+        let same = |p: &&ProjectState| {
+            let opened = p.snapshot.as_ref();
+            p.slot != slot && opened.is_some_and(|s| s.project.id == project.id)
+        };
+        let Some(original) = self.projects.iter().find(same) else {
+            return false;
+        };
+        let place = original.location.address();
+        let args = [("project", original.name()), ("place", &*place)];
+        let text = self.settings.lang().tr_with("app.same_project", &args);
+        let original = original.slot;
+        self.notices.warn(text);
+        if self.place == Place::Project(slot) {
+            self.go(Place::Project(original));
+        }
+        self.forget(slot);
+        true
+    }
+
     fn project(&self, slot: Slot) -> Option<&ProjectState> {
         self.projects.iter().find(|p| p.slot == slot)
     }
@@ -245,6 +267,9 @@ impl TrackStorm {
                     now,
                     first,
                 } => {
+                    if self.is_a_copy(slot, &snapshot.project) {
+                        continue;
+                    }
                     let here = (self.services.clock)();
                     let me = self.me();
                     let Some(project) = self.projects.iter_mut().find(|p| p.slot == slot) else {

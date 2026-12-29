@@ -10,7 +10,7 @@ use crate::{
     synth::{VARIANTS, render},
 };
 use cpal::{
-    FromSample, SampleFormat, SizedSample, Stream, StreamConfig, StreamError,
+    ErrorKind, FromSample, SampleFormat, SizedSample, Stream, StreamConfig,
     traits::{DeviceTrait as _, HostTrait as _, StreamTrait as _},
 };
 use std::{
@@ -243,13 +243,18 @@ fn open_stream<T: SizedSample + FromSample<f32>>(
             }
         }
     };
-    let failed = move |error| {
-        // Un tampon en retard s'entend à peine ; le reste demande de rouvrir le périphérique.
-        if !matches!(error, StreamError::BufferUnderrun) {
+    let failed = move |error: cpal::Error| {
+        // Un tampon en retard s'entend à peine, et le son suit seul un casque qu'on branche ; le
+        // reste demande de rouvrir le périphérique.
+        let harmless = matches!(
+            error.kind(),
+            ErrorKind::Xrun | ErrorKind::DeviceChanged | ErrorKind::RealtimeDenied
+        );
+        if !harmless {
             lost.store(true, Ordering::Relaxed);
         }
     };
-    device.build_output_stream(config, fill, failed, None).ok()
+    device.build_output_stream(*config, fill, failed, None).ok()
 }
 
 #[cfg(test)]

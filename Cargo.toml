@@ -24,7 +24,7 @@ trackstorm-store = { path = "crates/trackstorm-store" }
 trackstorm-text = { path = "crates/trackstorm-text" }
 
 clap = { version = "4.6", features = ["derive"] }
-cpal = "0.17"
+cpal = "0.18"
 directories = "6"
 eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "links", "system_fonts", "wayland", "wgpu", "x11"] }
 egui = "0.38.1"

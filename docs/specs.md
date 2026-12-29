@@ -154,8 +154,8 @@ lui a pas dit. Il fonctionne sans IA.
   vit sur le poste. Retirer un projet de la liste n'efface rien.
 - Avant d'écrire, on vérifie l'UUID et le format. Un format plus récent ne s'ouvre pas ; un plus ancien
   s'ouvre en lecture, ou se met à jour sur accord, avec copie.
-- Deux emplacements avec le même UUID : le second ne s'ouvre pas. On propose de remplacer le premier ou
-  d'en faire une copie indépendante, avec un nouvel UUID.
+- Deux emplacements avec le même UUID : le second ne s'ouvre pas. L'application montre le premier et dit
+  où il est ; pour ouvrir une copie, on retire d'abord l'autre du menu.
 - Le fichier ne se range **ni dans Git, ni dans un dossier synchronisé** (OneDrive, Dropbox) ou réseau :
   SQLite peut s'y abîmer, et chaque *worktree* aurait le sien. L'application prévient si elle le voit.
 - Sauvegarde et restauration par projet, vers un fichier. Une base PostgreSQL se sauvegarde en SQLite.

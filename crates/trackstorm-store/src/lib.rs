@@ -358,8 +358,10 @@ impl Store {
         })
     }
 
+    /// Le journal, jusqu'à l'état connu et pas plus loin : ce qui s'écrit entre une relecture et cet
+    /// appel arrivera avec la relecture suivante, une seule fois.
     pub fn events(&mut self, filter: &EventFilter) -> Result<Vec<Event>, StoreError> {
-        self.read(|c, _| repo::read_events(c, filter))
+        self.read(|c, project| repo::read_events(c, filter, project.last_seq))
     }
 
     /// Une capture, par son numéro ; `None` si elle n'existe pas ou a été retirée.
