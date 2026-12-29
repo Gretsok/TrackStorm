@@ -176,6 +176,36 @@ fn every_change_is_read_back_identically() {
     }
 }
 
+/// D'un fichier à la base de l'équipe, ou d'une sauvegarde à un autre fichier.
+#[test]
+fn a_backup_is_restored_whole_wherever_one_wants_to_work() {
+    let home = sqlite();
+    let mut original = create(&home);
+    let goal = full_story(&mut original, |_| ());
+    // Assez de lignes pour qu'elles partent en plusieurs fois.
+    for i in 0..120 {
+        run(&mut original, &lea(), note(goal, &format!("Étape {i}")));
+    }
+    for place in places() {
+        Store::restore(home.url.as_ref(), &place.location).unwrap();
+        let mut restored = Store::open(&place.location).unwrap();
+        assert_eq!(restored.project(), original.project());
+        assert_eq!(all_events(&mut restored), all_events(&mut original));
+        let image = original.image(1).unwrap();
+        assert!(image.is_some());
+        assert_eq!(restored.image(1).unwrap(), image);
+
+        // On y travaille aussitôt, et une seconde restauration n'écrase rien.
+        run(&mut restored, &lea(), note(goal, "En équipe"));
+        assert!(matches!(
+            Store::restore(home.url.as_ref(), &place.location),
+            Err(StoreError::AlreadyExists)
+        ));
+        let again = Store::open(&place.location).unwrap();
+        assert_eq!(again.project(), restored.project());
+    }
+}
+
 #[test]
 fn the_journal_is_filtered_and_paged() {
     for place in places() {

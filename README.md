@@ -145,6 +145,16 @@ everyone can reach.
    trackstorm-cli --project postgres://lea@db.example.com/website new "Company website" --prefix WEB
    ```
 
+   Is the project already in a file? Put it in the database, with its numbers, its history and its
+   screenshots:
+
+   ```sh
+   trackstorm-cli --project postgres://lea@db.example.com/website restore my-project.trackstorm
+   ```
+
+   Then remove the file from the menu and connect your AIs to the database: anything still written to the
+   file would no longer reach the team.
+
 3. The same person gives the others their rights: `trackstorm-cli grants malik` prints the statements to
    run on the database.
 4. Everyone clicks **+** next to **Projects**, then **Join a team**, and enters the address and their

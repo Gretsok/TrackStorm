@@ -140,9 +140,6 @@ fn local_time() -> Millis {
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
-/// Clé du verrou consultatif PostgreSQL qui sérialise les créations concurrentes (« TRACKSTO »).
-const CREATE_LOCK_KEY: i64 = 0x5452_4143_4B53_544F;
-
 /// Relit l'état si un autre a écrit depuis, et la présence des sessions dans tous les cas.
 fn catch_up(c: &mut Connection, project: &mut Project, last_seq: Seq) -> Result<(), StoreError> {
     if project.last_seq == last_seq {
@@ -216,16 +213,7 @@ impl Store {
         event: &Event,
     ) -> Result<(), StoreError> {
         conn.transaction(TransactionMode::Write, |c| {
-            if c.dialect() == Dialect::Postgres {
-                c.execute(
-                    "SELECT pg_advisory_xact_lock(?)",
-                    &[sql::Value::Int(CREATE_LOCK_KEY)],
-                )?;
-            }
-            if schema::project_exists(c)? {
-                return Err(StoreError::AlreadyExists);
-            }
-            schema::migrate_to(c, FORMAT)?;
+            schema::create(c, FORMAT)?;
             repo::insert_project(c, project)?;
             repo::insert_event(c, event, None)
         })
@@ -280,8 +268,7 @@ impl Store {
         })
     }
 
-    /// Copie le projet dans un nouveau fichier SQLite. C'est aussi la restauration : on copie la
-    /// sauvegarde là où l'on veut travailler. `dest` ne doit pas exister.
+    /// Copie le projet dans un nouveau fichier SQLite. `dest` ne doit pas exister.
     pub fn backup(location: &Location, dest: &Path) -> Result<(), StoreError> {
         if dest.exists() {
             return Err(StoreError::AlreadyExists);
@@ -296,6 +283,21 @@ impl Store {
                 Ok(())
             }
             Dialect::Postgres => copy_to_sqlite(&mut source, version, dest),
+        }
+    }
+
+    /// Copie une sauvegarde là où l'on veut travailler : un nouveau fichier, ou une base d'équipe qui
+    /// n'a pas encore de projet. C'est aussi ainsi qu'un projet à soi devient celui d'une équipe :
+    /// identifiants, journal et captures le suivent.
+    pub fn restore(backup: &Path, location: &Location) -> Result<(), StoreError> {
+        let source = Location::Sqlite(backup.into());
+        match location {
+            Location::Sqlite(dest) => Self::backup(&source, dest),
+            Location::Postgres(team) => {
+                let (mut source, version) = Self::connect(&source, true)?;
+                let mut target = Connection::connect_postgres(team, false)?;
+                copy_project(&mut source, &mut target, version)
+            }
         }
     }
 
@@ -585,7 +587,6 @@ fn record_removal(
     repo::update_project(c, project)
 }
 
-/// Recrée dans `dest` le schéma de `version`, puis y copie chaque table, d'un seul instantané.
 /// Sert pour PostgreSQL ; marche depuis n'importe quel moteur.
 fn copy_to_sqlite(source: &mut Connection, version: i64, dest: &Path) -> Result<(), StoreError> {
     let mut options = std::fs::OpenOptions::new();
@@ -596,20 +597,7 @@ fn copy_to_sqlite(source: &mut Connection, version: i64, dest: &Path) -> Result<
         .map_err(|_| StoreError::AlreadyExists)?;
     let attempt = (|| -> Result<(), StoreError> {
         let mut target = Connection::open_sqlite(dest, FileAccess::Create)?;
-        source.transaction(TransactionMode::Read, |from| {
-            target.transaction(TransactionMode::Write, |to| {
-                schema::migrate_to(to, version)?;
-                let tables = to.query(
-                    "SELECT name FROM sqlite_master \
-                     WHERE type = 'table' AND name <> 'schema_version' ORDER BY name",
-                    &[],
-                )?;
-                for table in tables {
-                    copy_table(from, to, &table.text(0)?)?;
-                }
-                Ok(())
-            })
-        })?;
+        copy_project(source, &mut target, version)?;
         target.configure_sqlite()
     })();
     if attempt.is_err() {
@@ -618,28 +606,60 @@ fn copy_to_sqlite(source: &mut Connection, version: i64, dest: &Path) -> Result<
     attempt
 }
 
-fn copy_table(from: &mut Connection, to: &mut Connection, table: &str) -> Result<(), StoreError> {
+/// Recrée dans `target`, qui n'a pas encore de projet, le format `version`, puis y copie chaque
+/// table, d'un seul instantané : tout ou rien.
+fn copy_project(
+    source: &mut Connection,
+    target: &mut Connection,
+    version: i64,
+) -> Result<(), StoreError> {
+    source.transaction(TransactionMode::Read, |from| {
+        target.transaction(TransactionMode::Write, |to| {
+            schema::create(to, version)?;
+            for (table, columns) in schema::data_tables(to)? {
+                copy_table(from, to, table, &columns)?;
+            }
+            Ok(())
+        })
+    })
+}
+
+/// Lignes envoyées ensemble : une base lointaine demande un aller-retour par envoi.
+const ROWS_AT_ONCE: usize = 100;
+
+fn copy_table(
+    from: &mut Connection,
+    to: &mut Connection,
+    table: &str,
+    columns: &[schema::Column],
+) -> Result<(), StoreError> {
     // Noms tirés de notre propre schéma, jamais de la source.
-    let columns = to
-        .query(&format!("PRAGMA table_info({table})"), &[])?
-        .iter()
-        .map(|r| r.text(1))
-        .collect::<Result<Vec<_>, _>>()?;
-    let list = columns.join(", ");
-    let marks = vec!["?"; columns.len()].join(", ");
-    let insert = format!("INSERT INTO {table} ({list}) VALUES ({marks})");
-    if table != "images" {
-        for row in from.query(&format!("SELECT {list} FROM {table}"), &[])? {
-            to.execute(&insert, row.values())?;
+    let names: Vec<_> = columns.iter().map(|c| c.name.as_str()).collect();
+    let list = names.join(", ");
+    let marks = format!("({})", vec!["?"; columns.len()].join(", "));
+    let mut insert = |rows: &[sql::Row]| -> Result<(), StoreError> {
+        let mut values = Vec::with_capacity(rows.len() * columns.len());
+        for row in rows {
+            values.extend(row.values().iter().zip(columns).map(|(v, c)| match v {
+                sql::Value::Null if c.is_integer => sql::Value::NullInt,
+                other => other.clone(),
+            }));
         }
-        return Ok(());
+        let marks = vec![marks.as_str(); rows.len()].join(", ");
+        to.execute(
+            &format!("INSERT INTO {table} ({list}) VALUES {marks}"),
+            &values,
+        )?;
+        Ok(())
+    };
+    if table != "images" {
+        let rows = from.query(&format!("SELECT {list} FROM {table}"), &[])?;
+        return rows.chunks(ROWS_AT_ONCE).try_for_each(insert);
     }
     // Une par une : toutes les captures d'un projet ne tiennent pas forcément en mémoire.
     for number in from.query("SELECT number FROM images ORDER BY number", &[])? {
         let one = format!("SELECT {list} FROM images WHERE number = ?");
-        for row in from.query(&one, number.values())? {
-            to.execute(&insert, row.values())?;
-        }
+        insert(&from.query(&one, number.values())?)?;
     }
     Ok(())
 }

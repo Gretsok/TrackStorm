@@ -33,9 +33,10 @@ pub(crate) enum Dialect {
     Postgres,
 }
 
-/// Valeur échangée avec la base. `Null` ne sert qu'aux colonnes `TEXT` (seules nullables).
+/// Valeur échangée avec la base.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Value {
+    /// Pour une colonne `TEXT`.
     Null,
     /// `NULL` pour une colonne `BIGINT` (PostgreSQL type les paramètres).
     NullInt,

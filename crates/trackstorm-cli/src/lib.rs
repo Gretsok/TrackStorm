@@ -161,7 +161,8 @@ enum CliCommand {
     Erase,
     /// Copy the project into a new file
     Backup { destination: PathBuf },
-    /// Copy a backup to where you want to work
+    /// Copy a backup to where you want to work: a new file, or an empty PostgreSQL database that your
+    /// team will share. Its history and images come along
     Restore {
         backup: PathBuf,
         /// Make it a project of its own rather than the same one
@@ -862,15 +863,10 @@ impl Session<'_, '_> {
     }
 
     fn restore(&mut self, backup: PathBuf, independent: bool) -> Result {
-        let Location::Sqlite(destination) = self.location()? else {
-            return Err(Failure {
-                message: "restore: PostgreSQL".into(),
-                code: USAGE,
-            });
-        };
-        let copied = Store::backup(&Location::Sqlite(backup), &destination);
+        let destination = self.location()?;
+        let copied = Store::restore(&backup, &destination);
         copied.map_err(|e| self.unavailable(&e))?;
-        self.say_place("cli.restored", &destination.display().to_string());
+        self.say_place("cli.restored", &destination.display_name());
         if independent {
             let changed = self.open()?.make_independent();
             changed.map_err(|e| self.unavailable(&e))?;

@@ -87,7 +87,7 @@ Demandé le 28 décembre 2026 : voir ce qui se passe sur une tâche, avec l'heur
 **Où on en est** : le projet qui suit TrackStorm contient deux vraies captures, retrouvées à l'identique
 dans une sauvegarde. L'une d'elles, retirée d'une copie, n'y était plus.
 
-**Pas vérifié** : le *hook* du rappel avec un vrai client Claude Code, et les captures sur PostgreSQL.
+**Pas vérifié** : le *hook* du rappel avec un vrai client Claude Code.
 
 **Fini quand** TrackStorm montre son propre développement dans sa timeline, captures comprises.
 
@@ -130,11 +130,12 @@ finalité ont leur réponse à l'écran.
 - [x] Fluidité avec un long journal : 5 000 tâches et 100 000 événements, chiffres dans `docs/mesures.md`
 
 ## 7 · Équipe
-- [~] PostgreSQL : même suite de tests que SQLite, sur le vrai serveur de la CI
+- [x] PostgreSQL : même suite de tests que SQLite, sur le vrai serveur de la CI
 - [x] Droits d'un membre donnés par `trackstorm-cli grants`
-- [ ] Lecture seule réelle ; mot de passe dans le coffre du système
-- [ ] Coupure et reconnexion : rien de perdu, rien en double
-- [ ] Passage d'un projet de SQLite à PostgreSQL, identifiants et journal gardés
+- [ ] Lecture seule réelle ; mot de passe dans le coffre du système (il n'est écrit nulle part : on le
+      redonne à chaque ouverture)
+- [x] Coupure et reconnexion : rien de perdu, rien en double
+- [x] Passage d'un projet de SQLite à PostgreSQL, identifiants et journal gardés
 
 ## 8 · Publication
 - [x] README en français et en anglais, images produites par l'application
