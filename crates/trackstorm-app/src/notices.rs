@@ -32,6 +32,11 @@ impl Notices {
         self.push(text, error, now, false);
     }
 
+    /// Une chose faite pendant qu'on regardait peut-être ailleurs : reste jusqu'à ce qu'on la ferme.
+    pub fn keep(&mut self, text: String) {
+        self.push(text, false, 0.0, true);
+    }
+
     /// Un avertissement, qui reste jusqu'à ce qu'on le ferme.
     pub fn warn(&mut self, text: String) {
         self.push(text, true, 0.0, true);

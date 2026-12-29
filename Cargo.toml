@@ -10,10 +10,11 @@ license = "MIT"
 repository = "https://github.com/Gretsok/TrackStorm"
 publish = false
 
-# Format des données de la dernière version publiée : un correctif ne doit jamais le changer
-# (`cargo xtask`).
+# Publication (`cargo xtask`) : le format des données de la dernière version publiée, qu'un correctif ne
+# change jamais, et la version la plus ancienne du lanceur qui sait démarrer l'application.
 [workspace.metadata.trackstorm]
 format = 2
+min_launcher = "0.1.0"
 
 [workspace.dependencies]
 trackstorm-core = { path = "crates/trackstorm-core" }
@@ -22,15 +23,21 @@ trackstorm-image = { path = "crates/trackstorm-image" }
 trackstorm-sound = { path = "crates/trackstorm-sound" }
 trackstorm-store = { path = "crates/trackstorm-store" }
 trackstorm-text = { path = "crates/trackstorm-text" }
+trackstorm-versions = { path = "crates/trackstorm-versions" }
 
+base64 = "0.23"
 clap = { version = "4.6", features = ["derive"] }
 cpal = "0.18"
 directories = "6"
+# Pour vérifier la signature des versions ; ses options (clés aléatoires…) ne servent pas.
+ed25519-dalek = { version = "3", default-features = false }
 eframe = { version = "0.38.1", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "links", "system_fonts", "wayland", "wgpu", "x11"] }
 egui = "0.38.1"
 # Partager un périphérique graphique entre les tests.
 egui-wgpu = { version = "0.38.1", default-features = false }
 egui_kittest = { version = "0.38.1", features = ["wgpu", "snapshot", "eframe"] }
+flate2 = "1"
+getrandom = "0.4"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 log = "0.4"
 native-tls = "0.2"
@@ -41,13 +48,18 @@ proptest = "1.12"
 rfd = "0.18"
 rmcp = { version = "3.15", default-features = false, features = ["server", "transport-io"] }
 rusqlite = { version = "0.44", features = ["bundled", "hooks", "limits"] }
+semver = { version = "1", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11"
+tar = { version = "0.4", default-features = false }
 tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["rt"] }
 toml = "1"
+ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"] }
 uuid = { version = "1", features = ["v7", "serde"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

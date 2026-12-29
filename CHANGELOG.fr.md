@@ -9,6 +9,11 @@ suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de
 
 ### Ajouts
 
+- **TrackStorm se met à jour depuis sa fenêtre.** Quand une nouvelle version paraît, il la propose en bas du
+  menu ; vous l'installez d'un clic et elle sert à la prochaine ouverture. « Versions de TrackStorm », dans
+  les réglages, montre celles qui sont installées, permet de revenir à une ancienne et de couper la
+  recherche quotidienne. Il faut pour cela télécharger une fois le nouveau lanceur, puis reconnecter votre
+  IA : l'adresse de `trackstorm-mcp` change une dernière fois.
 - **Si TrackStorm plante, il le dit au lancement suivant.** Il montre le journal de ce qui s'est passé et
   peut ouvrir une page GitHub déjà remplie pour le signaler. Rien ne part tout seul : le journal reste sur
   votre ordinateur, sans nom ni emplacement de projet, mais le message d'un plantage peut en citer. Les

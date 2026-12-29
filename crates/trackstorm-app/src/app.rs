@@ -16,6 +16,7 @@ use crate::{
     sheet, sidebar,
     state::{Action, Cx, Dialog, Place, ProjectState, Screen, SheetCache, Summary},
     theme::{self, Palette},
+    versions::{Outcome, VersionSource, Versions},
     when::Zone,
     widgets,
     worker::{News, Problem, Request, Slot, Timing, Worker},
@@ -25,7 +26,7 @@ use egui::{Context, Id, Key, Modifiers, Rect, Ui, ViewportCommand, pos2, vec2};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::mpsc::TryRecvError,
+    sync::{Arc, mpsc::TryRecvError},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use trackstorm_core::{Actor, Command, EventBody, Millis, NewTask, Project, TaskId};
@@ -53,6 +54,8 @@ pub struct Services {
     /// Numéro affiché dans les réglages. Fixe dans les tests : sinon chaque version changerait les
     /// captures de référence.
     pub version: &'static str,
+    /// Les versions installées par le lanceur ; `None` si l'application a démarré sans lui.
+    pub versions: Option<Arc<dyn VersionSource>>,
     /// Dossier des journaux de l'application ; `None` s'ils ne peuvent pas s'écrire.
     pub journals: Option<PathBuf>,
     /// Le lancement précédent a planté.
@@ -80,6 +83,7 @@ impl Default for Services {
                 .unwrap_or_else(|| "?".into()),
             server: None,
             version: env!("CARGO_PKG_VERSION"),
+            versions: None,
             journals: None,
             crash: None,
         }
@@ -104,6 +108,7 @@ pub struct TrackStorm {
     effects: Effects,
     pictures: Pictures,
     notices: Notices,
+    versions: Versions,
     pending: HashMap<u64, Pending>,
     next_slot: Slot,
     next_ticket: u64,
@@ -127,6 +132,9 @@ impl TrackStorm {
         theme::install(ctx);
         let wake = ctx.clone();
         let worker = Worker::start(services.timing, move || wake.request_repaint());
+        let wake = ctx.clone();
+        let source = services.versions.take();
+        let versions = Versions::new(source, services.version, move || wake.request_repaint());
         let crash = services.crash.take();
         let screen = Screen {
             dialog: crash.as_ref().map(|_| Dialog::Crash),
@@ -143,6 +151,7 @@ impl TrackStorm {
             effects: Effects::default(),
             pictures: Pictures::default(),
             notices: Notices::default(),
+            versions,
             pending: HashMap::new(),
             next_slot: 1,
             next_ticket: 1,
@@ -172,7 +181,7 @@ impl TrackStorm {
 
     /// Une demande n'a pas encore sa réponse.
     pub fn is_waiting(&self) -> bool {
-        !self.pending.is_empty() || self.pictures.is_waiting()
+        !self.pending.is_empty() || self.pictures.is_waiting() || self.versions.is_working()
     }
 
     fn me(&self) -> String {
@@ -639,6 +648,41 @@ impl TrackStorm {
                 let journal = self.screen.crash.as_ref().map(|c| c.journal.clone());
                 self.show_outside(journal);
             }
+            Action::ShowVersions => {
+                self.play(Sound::new(Cue::Open));
+                self.screen.dialog = Some(Dialog::Versions);
+                self.versions.fetch();
+            }
+            Action::FetchVersions => self.versions.fetch(),
+            Action::InstallVersion(version) => self.versions.install(&version),
+            Action::RemoveVersion(version) => self.versions.remove(&version),
+            Action::OpenByDefault(version) => {
+                let problem = self.versions.set_default(version);
+                self.tell_versions(problem, time);
+            }
+            Action::CheckVersionsDaily(on) => {
+                let problem = self.versions.check_daily(on);
+                self.tell_versions(problem, time);
+            }
+            Action::DismissOffer => self.versions.dismiss_offer(),
+        }
+    }
+
+    /// Ce qu'une installation, un retrait ou une recherche a donné.
+    fn tell_versions(&mut self, outcomes: impl IntoIterator<Item = Outcome>, time: f64) {
+        for outcome in outcomes {
+            let text = outcome.text(self.settings.lang());
+            if outcome.is_error() {
+                self.play(Sound::new(Cue::Refuse));
+                self.notices.warn(text);
+            } else if matches!(outcome, Outcome::Installed { .. }) {
+                // Le téléchargement a pu être long : on regardait peut-être ailleurs.
+                self.play(Sound::new(Cue::Create));
+                self.notices.keep(text);
+            } else {
+                self.play(Sound::new(Cue::Close));
+                self.notices.add(text, false, time);
+            }
         }
     }
 
@@ -898,6 +942,7 @@ impl TrackStorm {
             settings: &self.settings,
             server: self.services.server.clone(),
             version: self.services.version,
+            versions: &self.versions,
             screen: &mut self.screen,
             effects: &self.effects,
             pictures: &mut self.pictures,
@@ -1084,6 +1129,9 @@ impl eframe::App for TrackStorm {
         self.receive(ctx);
         self.refresh_summaries(ctx);
         let time = motion::now(ctx);
+        self.versions.look((self.services.clock)());
+        let outcomes = self.versions.receive();
+        self.tell_versions(outcomes, time);
         self.effects.forget_finished(time);
         self.notices.forget_old(time);
         ctx.request_repaint_after(TICK);

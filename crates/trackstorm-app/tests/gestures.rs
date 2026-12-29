@@ -2,11 +2,11 @@
 
 mod common;
 
-use common::{App, NOW, Options};
+use common::{App, FakeLauncher, NOW, Options, version};
 use egui::{Key, Modifiers, accesskit::Role, vec2};
 use egui_kittest::kittest::{NodeT, Queryable};
-use std::time::Duration;
-use trackstorm_app::settings::Settings;
+use std::{sync::Arc, time::Duration};
+use trackstorm_app::{settings::Settings, versions::VersionSource};
 use trackstorm_core::{
     Actor, Author, Command, EventBody, NewEvidence, NewSession, Phase, Priority, Project,
     QuestionOutcome, Status, Task,
@@ -779,4 +779,103 @@ fn every_control_has_its_own_name() {
         let twice: Vec<_> = seen.iter().filter(|(_, n)| **n > 1).collect();
         assert!(twice.is_empty(), "noms en double : {twice:?}");
     }
+}
+
+// --- Versions ---
+
+fn started_by(launcher: FakeLauncher) -> (App, Arc<FakeLauncher>) {
+    let launcher = Arc::new(launcher);
+    let app = App::new(Options {
+        launcher: Some(launcher.clone()),
+        ..Options::default()
+    });
+    (app, launcher)
+}
+
+#[test]
+fn a_new_version_is_offered_installed_and_told() {
+    let (mut app, launcher) = started_by(FakeLauncher::new(&["0.1.0"], &["0.2.0", "0.1.0"]));
+    assert!(app.has("TrackStorm 0.2.0"));
+    let notes = app.opened_by_a_click_on("Nouveautés de la 0.2.0");
+    assert!(notes[0].ends_with("/releases/tag/v0.2.0"), "{notes:?}");
+
+    let gate = launcher.gate.lock().unwrap();
+    app.node("Installer la 0.2.0").click();
+    app.until("Installation en cours", |app| app.has("Installation…"));
+    drop(gate);
+    app.settle();
+    assert!(!app.has("Installation…"));
+    assert!(app.has("TrackStorm 0.2.0 est installé. Il servira à la prochaine ouverture."));
+    app.pass(20.0);
+    assert!(app.has("est installé"), "on regardait peut-être ailleurs");
+    app.click("Fermer le message");
+    assert!(!app.has("0.2.0"));
+}
+
+#[test]
+fn an_offer_can_wait_and_a_failure_says_why() {
+    let mut launcher = FakeLauncher::new(&["0.1.0"], &["0.2.0"]);
+    launcher.broken = true;
+    let (mut app, _) = started_by(launcher);
+    app.click("Installer la 0.2.0");
+    assert!(app.has("Rien n’a été installé."));
+    assert!(app.has("Nouvelle version"), "on peut réessayer");
+    app.click("Plus tard");
+    assert!(!app.has("Nouvelle version"));
+}
+
+#[test]
+fn versions_are_chosen_added_and_removed_in_their_window() {
+    let launcher = FakeLauncher::new(&["0.0.9", "0.1.0"], &["1.0.0", "0.1.0"]);
+    let (mut app, launcher) = started_by(launcher);
+    assert!(!app.has("Nouvelle version"), "une majeure se choisit");
+    app.click("Réglages");
+    app.reach("Versions de TrackStorm");
+    app.click("Versions de TrackStorm");
+
+    app.click("Ouvrir la 0.0.9 par défaut");
+    let default = || launcher.settings.lock().unwrap().default.clone();
+    assert_eq!(default(), Some(version("0.0.9")));
+    app.click("Installer la 1.0.0");
+    assert!(app.has("est installé, à côté des autres versions."));
+    app.click("Toujours ouvrir la plus récente");
+    assert_eq!(default(), None);
+    app.click("Retirer la 0.0.9");
+    assert!(app.has("TrackStorm 0.0.9 est retiré."));
+    let left = launcher.installed().unwrap();
+    let left: Vec<_> = left.iter().map(|i| i.version.to_string()).collect();
+    assert_eq!(left, ["0.1.0", "1.0.0"]);
+    assert!(!app.has("Retirer la 0.1.0"), "celle qui tourne reste");
+
+    app.click("Chercher une nouvelle version chaque jour");
+    assert!(!launcher.settings.lock().unwrap().check_updates);
+    app.press(Key::Escape);
+    assert!(!app.has("Toujours ouvrir la plus récente"));
+}
+
+#[test]
+fn without_a_launcher_nothing_speaks_of_versions() {
+    let mut app = App::new(Options::default());
+    app.click("Réglages");
+    assert!(!app.has("Versions de TrackStorm"));
+}
+
+#[test]
+fn a_project_too_recent_leads_to_the_versions() {
+    let mut app = App::new(Options {
+        demo: false,
+        launcher: Some(Arc::new(FakeLauncher::new(&["0.1.0"], &["1.0.0"]))),
+        ..Options::default()
+    });
+    let path = app.dir.path().join("Demain.trackstorm");
+    std::fs::copy("../trackstorm-store/tests/data/format-1.trackstorm", &path).unwrap();
+    let base = rusqlite::Connection::open(&path).unwrap();
+    let later = "UPDATE schema_version SET version = 99";
+    base.execute_batch(later).unwrap();
+    drop(base);
+    *app.files.0.lock().unwrap() = Some(path);
+    app.click("Ouvrir un projet");
+    app.until("les versions", |app| app.has("Versions de TrackStorm"));
+    app.click("Versions de TrackStorm");
+    app.until("la suivante", |app| app.has("Installer la 1.0.0"));
 }
