@@ -13,7 +13,7 @@ publish = false
 # Format des données de la dernière version publiée : un correctif ne doit jamais le changer
 # (`cargo xtask`).
 [workspace.metadata.trackstorm]
-format = 1
+format = 2
 
 [workspace.dependencies]
 trackstorm-core = { path = "crates/trackstorm-core" }
