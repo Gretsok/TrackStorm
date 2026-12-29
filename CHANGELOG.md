@@ -1,0 +1,34 @@
+# Changelog
+
+Every change that matters to TrackStorm users, newest first. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and version numbers follow
+[Semantic Versioning](https://semver.org/). French version: [CHANGELOG.fr.md](CHANGELOG.fr.md).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-29
+
+### Added
+
+- **A project that your AI agents keep up to date.** Through the included MCP server, they create the
+  tasks, take them, tell what they do at each step with screenshots, ask their questions and submit
+  their work with what they observed. "Connect an AI" gives the line to copy for Claude Code or Codex.
+- **The table**, used like a spreadsheet: change a cell where it is, group, sort, filter, search, choose
+  and resize the columns, unfold the subtasks, select several tasks, move around with the keyboard.
+- **The board**: the same tasks in columns. Drag a card to approve it, take it or give it back; only the
+  columns where it can go light up.
+- **The activity** of the project, day by day, with a mark at your last visit.
+- **A timeline for each task**, with the time and the author of everything, and screenshots that open
+  full size. Write a message there and the agent reads it.
+- **Waiting for you**: the questions, the work to approve and the agents that stopped, for all your
+  projects.
+- **You have the last word.** You approve main tasks, or send them back and say what is missing. The rule
+  can be changed for the whole project. Two agents never take the same task.
+- **Quiet sounds and short animations**, which can be reduced or turned off. Light and dark themes.
+- **Five languages**: English, French, Italian, German and Spanish.
+- **Work as a team** by putting the project in a PostgreSQL database, from the start or later with its whole
+  history.
+- **A command line** for the same gestures, and for copies and restores of a project.
+
+[Unreleased]: https://github.com/Gretsok/TrackStorm/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Gretsok/TrackStorm/releases/tag/v0.1.0

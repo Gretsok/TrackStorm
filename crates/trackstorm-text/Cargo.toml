@@ -1,0 +1,16 @@
+[package]
+name = "trackstorm-text"
+description = "Ce que les refus, les événements et les états disent à une personne"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+
+trackstorm-core.workspace = true
+trackstorm-i18n.workspace = true

@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc a0e3baed687da25e43907700cecf8f25c4b31f6a54aac7e89eb4778b11fcdce6 # shrinks to steps = [Step { actor: 0, gesture: 1, task: 1, other: 0, flag: false, minutes: 0 }, Step { actor: 3, gesture: 1, task: 2, other: 0, flag: false, minutes: 0 }, Step { actor: 3, gesture: 9, task: 2, other: 0, flag: false, minutes: 0 }]
+cc d5d5d2846553c81967b86853b87375f26a2f865a1539e2135899676759e45664 # shrinks to steps = [Step { actor: 0, gesture: 3, task: 0, other: 0, flag: false, minutes: 0 }, Step { actor: 0, gesture: 3, task: 0, other: 0, flag: false, minutes: 0 }, Step { actor: 3, gesture: 1, task: 5, other: 0, flag: false, minutes: 0 }, Step { actor: 0, gesture: 0, task: 0, other: 6, flag: false, minutes: 0 }, Step { actor: 0, gesture: 0, task: 0, other: 2, flag: false, minutes: 0 }, Step { actor: 0, gesture: 9, task: 1, other: 0, flag: false, minutes: 0 }, Step { actor: 3, gesture: 3, task: 5, other: 0, flag: false, minutes: 0 }, Step { actor: 0, gesture: 13, task: 1, other: 0, flag: false, minutes: 0 }]

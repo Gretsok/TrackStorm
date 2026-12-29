@@ -1,0 +1,98 @@
+name: Règles des branches
+
+# Ce que les deux branches principales exigent d'une pull request, en plus de la CI :
+# - vers develop, une note de version dans les deux langues (ou l'étiquette « sans note de version ») ;
+# - vers main, une version prête à publier, venue de develop ou d'un correctif urgent.
+# Un travail sauté par sa condition compte comme réussi : chaque branche n'exige que le sien.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+
+permissions:
+  contents: read
+  # Lire les étiquettes actuelles de la pull request.
+  pull-requests: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  notes:
+    name: Notes de version
+    if: github.base_ref == 'develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Une note dans chaque langue
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Les étiquettes du moment, pas celles de l'événement : une pull request créée avec son
+          # étiquette déclenche deux exécutions (ouverture, étiquette) qui s'annulent l'une l'autre,
+          # et celle qui reste peut être l'ouverture, encore sans étiquette.
+          labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" --jq '.[].name')
+          if grep -qxF 'sans note de version' <<<"$labels" || [ "$AUTHOR" = 'dependabot[bot]' ]; then
+            echo "Pas de note de version demandée pour ce changement."
+            exit 0
+          fi
+          changed=$(git diff --name-only "$BASE...$HEAD")
+          if grep -qxF CHANGELOG.md <<<"$changed" && grep -qxF CHANGELOG.fr.md <<<"$changed"; then
+            echo "Journaux à jour dans les deux langues."
+            exit 0
+          fi
+          echo "::error::Note de version manquante : ajoutez une ligne sous [Unreleased] / [Non publié] de CHANGELOG.md et CHANGELOG.fr.md, ou posez l'étiquette « sans note de version » si les utilisateurs ne voient pas ce changement."
+          exit 1
+
+      - name: Format des journaux
+        run: cargo xtask check
+
+  release:
+    name: Version prête
+    if: github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Venue de develop ou d'un correctif urgent
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          case "$HEAD_REF" in
+            develop|hotfix/*) echo "Branche $HEAD_REF : acceptée." ;;
+            *)
+              echo "::error::main ne reçoit que develop ou une branche hotfix/… (ici : $HEAD_REF). Voir CONTRIBUTING.md."
+              exit 1
+              ;;
+          esac
+
+      - name: Numéro et notes des versions
+        run: |
+          set -euo pipefail
+          version=$(cargo xtask version)
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "::error::La version $version est déjà publiée : passer par \`cargo xtask bump\`."
+            exit 1
+          fi
+          # Le plus grand tag ; une préversion (-rc.1) passe avant sa version.
+          latest=$(git -c versionsort.suffix=- tag --list "v[0-9]*" --sort=-v:refname | head -n 1)
+          cargo xtask check --release --after "${latest:-none}"
+          { echo "## Version $version"; echo; cargo xtask notes; } >> "$GITHUB_STEP_SUMMARY"

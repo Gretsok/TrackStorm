@@ -1,0 +1,237 @@
+name: Publication
+
+# Une fusion dans main publie la version de Cargo.toml si son tag `v…` n'existe pas encore : une
+# archive par système, avec les sommes SHA-256 et les notes tirées des journaux. À la main (onglet
+# Actions), « à blanc » compile et empaquette sans publier. Voir CONTRIBUTING.md.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: À blanc (compiler et empaqueter sans publier)
+        type: boolean
+        default: true
+
+# Compilation sans droit d'écriture, sans cache ni action tierce ; seul le travail `publish`, qui
+# n'exécute aucun code du projet, peut écrire les versions.
+permissions:
+  contents: read
+
+concurrency:
+  group: publication
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  plan:
+    name: Préparer
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
+      publish: ${{ steps.plan.outputs.publish }}
+      build: ${{ steps.plan.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Version à publier
+        id: plan
+        env:
+          DRY_RUN: ${{ inputs.dry_run == true }}
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          cargo xtask check
+          version=$(cargo xtask version)
+          publish=false
+          build=false
+          # À blanc, ou lancé depuis une autre branche que main : rien n'est publié.
+          if [ "$DRY_RUN" = true ] || [ "$REF" != refs/heads/main ]; then
+            build=true
+          elif ! git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            # Une version nouvelle doit être prête : notes dans les deux langues, format à jour.
+            cargo xtask check --release
+            publish=true
+            build=true
+          fi
+          prerelease=false
+          case "$version" in *-*) prerelease=true ;; esac
+          {
+            echo "version=$version"
+            echo "prerelease=$prerelease"
+            echo "publish=$publish"
+            echo "build=$build"
+          } >> "$GITHUB_OUTPUT"
+          # À blanc, une version sans notes encore n'empêche pas d'empaqueter.
+          if cargo xtask notes > notes.md; then
+            { echo "## TrackStorm $version (publiée : $publish)"; echo; cat notes.md; } >> "$GITHUB_STEP_SUMMARY"
+          else
+            rm notes.md
+            echo "## TrackStorm $version : pas encore de notes" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notes
+          path: notes.md
+          if-no-files-found: ignore
+
+  build:
+    name: Compiler (${{ matrix.target }})
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          # La plus ancienne image Ubuntu disponible : le binaire tourne sur les glibc plus récentes.
+          - os: ubuntu-22.04
+            target: linux-x86_64
+          - os: windows-latest
+            target: windows-x86_64
+          # macos-latest est un runner arm64 (puce Apple).
+          - os: macos-latest
+            target: macos-arm64
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Paquets système pour eframe (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libxkbcommon-dev libwayland-dev libxcb-render0-dev \
+            libxcb-shape0-dev libxcb-xfixes0-dev libssl-dev pkg-config
+
+      - name: Compiler en release
+        env:
+          # La plus ancienne version de macOS annoncée dans le paquet.
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        run: cargo build --release --locked -p trackstorm-app -p trackstorm-cli -p trackstorm-mcp
+
+      - name: Empaqueter
+        run: |
+          set -euo pipefail
+          exe=
+          if [ "$RUNNER_OS" = Windows ]; then exe=.exe; fi
+          mkdir -p dist TrackStorm/licenses
+          cp README.md README.fr.md CHANGELOG.md CHANGELOG.fr.md LICENSE TrackStorm/
+          cp crates/trackstorm-app/assets/fonts/OFL-*.txt TrackStorm/licenses/
+          # Les trois outils restent côte à côte : « Connecter une IA » cherche trackstorm-mcp à côté
+          # de l'application.
+          dir=TrackStorm
+          if [ "$RUNNER_OS" = macOS ]; then
+            # Une application à glisser dans Applications, avec les autres outils à l'intérieur.
+            app=TrackStorm/TrackStorm.app
+            dir="$app/Contents/MacOS"
+            mkdir -p "$dir" "$app/Contents/Resources" icon.iconset
+            icon=crates/trackstorm-app/assets/icon.png
+            for side in 16 32 128 256 512; do
+              double=$((side * 2))
+              sips -z $side $side "$icon" --out "icon.iconset/icon_${side}x${side}.png"
+              sips -z $double $double "$icon" --out "icon.iconset/icon_${side}x${side}@2x.png"
+            done
+            iconutil --convert icns --output "$app/Contents/Resources/icon.icns" icon.iconset
+            short=${VERSION%%-*}
+            cat > "$app/Contents/Info.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>TrackStorm</string>
+            <key>CFBundleDisplayName</key><string>TrackStorm</string>
+            <key>CFBundleIdentifier</key><string>io.github.gretsok.trackstorm</string>
+            <key>CFBundleExecutable</key><string>trackstorm</string>
+            <key>CFBundleIconFile</key><string>icon</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>$short</string>
+            <key>CFBundleVersion</key><string>$short</string>
+            <key>LSMinimumSystemVersion</key><string>11.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict>
+          </plist>
+          PLIST
+            plutil -lint "$app/Contents/Info.plist"
+          fi
+          for bin in trackstorm trackstorm-cli trackstorm-mcp; do
+            cp "target/release/$bin$exe" "$dir/"
+          done
+          # Ce qui sera téléchargé démarre au moins sur la machine qui l'a compilé.
+          "$dir/trackstorm-cli$exe" --version
+          "$dir/trackstorm-mcp$exe" --version
+          # Un Windows neuf n'a pas ce fichier de Microsoft (voir .cargo/config.toml).
+          if [ "$RUNNER_OS" = Windows ] && grep -qai 'vcruntime140' "$dir"/*.exe; then
+            echo "::error::Un exécutable réclame VCRUNTIME140.dll"
+            exit 1
+          fi
+          case "$RUNNER_OS" in
+            Windows) 7z a -tzip "dist/TrackStorm-$TARGET.zip" TrackStorm ;;
+            Linux) tar -czf "dist/TrackStorm-$TARGET.tar.gz" TrackStorm ;;
+            macOS)
+              # Signature ad hoc : sans elle, macOS dit l'application « endommagée ».
+              codesign --force --deep --sign - "$app"
+              ditto -c -k --keepParent TrackStorm "dist/TrackStorm-$TARGET.zip"
+              ;;
+          esac
+          ls -l dist
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: archives-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: Publier
+    needs: [plan, build]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    environment: publication
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: archives-*
+          path: dist
+          merge-multiple: true
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notes
+
+      - name: Créer le tag et la version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          flags=(--latest)
+          if [ "$PRERELEASE" = true ]; then flags=(--prerelease --latest=false); fi
+          cd dist
+          sha256sum -- * > ../SHA256SUMS
+          mv ../SHA256SUMS .
+          gh release create "v$VERSION" ./* \
+            --target "$GITHUB_SHA" \
+            --title "TrackStorm $VERSION" \
+            --notes-file ../notes.md \
+            "${flags[@]}"

@@ -1,0 +1,30 @@
+[package]
+name = "trackstorm-mcp"
+description = "Serveur MCP et hooks : les gestes d'une IA"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+clap.workspace = true
+rmcp.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+trackstorm-core.workspace = true
+trackstorm-i18n.workspace = true
+trackstorm-image.workspace = true
+trackstorm-store.workspace = true
+trackstorm-text.workspace = true
+
+[dev-dependencies]
+image.workspace = true
+rmcp = { workspace = true, features = ["client", "transport-child-process"] }
+rusqlite.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }

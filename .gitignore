@@ -1,0 +1,19 @@
+/target
+/target-*
+# Exécutable et configuration d'essai, propres à cette machine.
+/dist
+/.mcp.json
+*.trackstorm
+*.trackstorm-wal
+*.trackstorm-shm
+# Sorties des captures de référence en échec.
+*.new.png
+*.diff.png
+*.old.png
+# Projet de référence des tests de migration.
+!/crates/trackstorm-store/tests/data/*.trackstorm
+/.claude
+/suivi
+# Conception, gardée sur la machine de développement : maquettes et projet ArchiBald.
+/docs/maquettes
+/trackstorm.archibald*

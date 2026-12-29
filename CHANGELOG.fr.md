@@ -1,0 +1,36 @@
+# Journal des modifications
+
+Tout ce qui change pour les utilisateurs de TrackStorm, du plus récent au plus ancien. Le format
+suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de version suivent le
+[versionnage sémantique](https://semver.org/lang/fr/). Version anglaise :
+[CHANGELOG.md](CHANGELOG.md).
+
+## [Non publié]
+
+## [0.1.0] - 2026-12-29
+
+### Ajouts
+
+- **Un projet que vos agents IA tiennent à jour.** Par le serveur MCP fourni, ils créent les tâches, les
+  prennent, racontent ce qu'ils font à chaque étape avec des captures d'écran, posent leurs questions et
+  soumettent leur travail avec ce qu'ils ont observé. « Connecter une IA » donne la ligne à copier pour
+  Claude Code ou Codex.
+- **Le tableau**, qui s'utilise comme un tableur : on modifie une cellule sur place, on groupe, on trie, on
+  filtre, on cherche, on choisit et on élargit ses colonnes, on déplie les sous-tâches, on sélectionne
+  plusieurs tâches, on se déplace au clavier.
+- **Le Kanban** : les mêmes tâches en colonnes. Glissez une carte pour la valider, la prendre ou la rendre ;
+  seules les colonnes où elle peut aller s'éclairent.
+- **L'activité** du projet, jour par jour, avec un repère à votre dernière visite.
+- **Une timeline par tâche**, avec l'heure et l'auteur de chaque chose, et des captures qui s'ouvrent en
+  grand. Écrivez-y un message : l'agent le lit.
+- **Ce qui t'attend** : les questions, le travail à valider et les agents arrêtés, pour tous vos projets.
+- **Vous avez le dernier mot.** Vous validez les tâches principales, ou vous les renvoyez en disant ce qui
+  manque. La règle se change pour tout le projet. Deux agents ne prennent jamais la même tâche.
+- **Des sons discrets et des animations courtes**, qui se réduisent ou se coupent. Thèmes clair et sombre.
+- **Cinq langues** : français, anglais, italien, allemand et espagnol.
+- **Le travail en équipe**, en mettant le projet dans une base PostgreSQL : dès le début, ou plus tard avec
+  tout son historique.
+- **Une ligne de commande** pour les mêmes gestes, et pour copier ou restaurer un projet.
+
+[Non publié]: https://github.com/Gretsok/TrackStorm/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Gretsok/TrackStorm/releases/tag/v0.1.0

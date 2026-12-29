@@ -1,0 +1,618 @@
+//! Ce qu'une personne fait dans la fenêtre, jusqu'à ce qui est écrit sur le disque.
+
+mod common;
+
+use common::{App, NOW, Options};
+use egui::{Key, Modifiers, accesskit::Role, vec2};
+use egui_kittest::kittest::{NodeT, Queryable};
+use trackstorm_app::settings::Settings;
+use trackstorm_core::{
+    Author, Command, EventBody, Phase, Priority, Project, QuestionOutcome, Status, Task,
+};
+use trackstorm_sound::Cue;
+use trackstorm_store::{Location, Store};
+
+fn task<'a>(project: &'a Project, title: &str) -> &'a Task {
+    let mut tasks = project.all_tasks();
+    tasks
+        .find(|t| t.title == title)
+        .unwrap_or_else(|| panic!("pas de tâche « {title} »"))
+}
+
+fn phase(app: &App, title: &str) -> Phase {
+    let project = app.stored();
+    project.phase(task(&project, title), NOW)
+}
+
+/// Le texte parti vers le presse-papiers.
+fn copied(app: &mut App, name: &str) -> String {
+    app.node(name).click();
+    for _ in 0..4 {
+        app.harness.step();
+        let commands = &app.harness.output().platform_output.commands;
+        let text = commands.iter().find_map(|c| match c {
+            egui::OutputCommand::CopyText(text) => Some(text.clone()),
+            _ => None,
+        });
+        if let Some(text) = text {
+            app.settle();
+            return text;
+        }
+    }
+    panic!("rien n'a été copié");
+}
+
+#[test]
+fn an_answer_goes_straight_to_the_agent() {
+    let mut app = App::new(Options::default());
+    app.click("Ce qui t’attend : 3");
+    app.take_cues();
+    app.click("Le plus simple");
+    let project = app.stored();
+    let question = &task(&project, "Panier et paiement").questions[0];
+    let Some(QuestionOutcome::Answered(answer)) = &question.outcome else {
+        panic!("sans réponse : {:?}", question.outcome);
+    };
+    assert_eq!(answer.text, "Le plus simple");
+    assert_eq!(answer.by, Author::Human("Ana".into()));
+    assert_eq!(app.take_cues(), [Cue::Send]);
+    assert!(app.has("2 tâches t’attendent"));
+}
+
+#[test]
+fn another_answer_is_written_by_hand() {
+    let mut app = App::new(Options::default());
+    app.click("Panier et paiement");
+    app.click("Autre réponse");
+    app.write("Ta réponse", "Le second, le contrat est signé.");
+    app.press(Key::Enter);
+    let EventBody::Decision { text, .. } = app.last_event().body else {
+        panic!("{:?}", app.last_event());
+    };
+    assert_eq!(text, "Le second, le contrat est signé.");
+    assert!(!app.has("Autre réponse"));
+}
+
+#[test]
+fn a_person_approves_or_sends_back() {
+    let mut app = App::new(Options::default());
+    app.click("Refaire la page d’accueil");
+    app.take_cues();
+    app.click("Valider");
+    assert_eq!(phase(&app, "Refaire la page d’accueil"), Phase::Done);
+    assert_eq!(app.take_cues(), [Cue::Approve]);
+
+    let mut app = App::new(Options::default());
+    app.click("Refaire la page d’accueil");
+    app.click("Il manque quelque chose");
+    app.press(Key::Enter);
+    assert_eq!(
+        phase(&app, "Refaire la page d’accueil"),
+        Phase::Review,
+        "un motif est demandé"
+    );
+    app.write("Qu’est-ce qui manque ?", "Le bouton est trop bas.");
+    app.click("Envoyer");
+    assert_eq!(phase(&app, "Refaire la page d’accueil"), Phase::InProgress);
+}
+
+#[test]
+fn a_stopped_agent_is_relayed_with_a_ready_text() {
+    let mut app = App::new(Options::default());
+    app.click("Photos des pains");
+    app.click("Relancer un agent");
+    let text = copied(&mut app, "Copier");
+    assert!(
+        text.contains("PAIN-4") && text.contains("task_claim"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_task_is_written_from_the_sheet() {
+    let mut app = App::new(Options::default());
+    app.take_cues();
+    app.write("Ajouter une tâche dans Contenu", "Traduire les menus");
+    app.press(Key::Enter);
+    let project = app.stored();
+    let new = task(&project, "Traduire les menus");
+    assert_eq!(project.group_of(new), "Contenu");
+    assert_eq!(app.take_cues(), [Cue::Create]);
+    // Le champ reste prêt pour la suivante.
+    assert!(app.node("Ajouter une tâche dans Contenu").is_focused());
+
+    app.click("Nouvelle tâche");
+    app.harness
+        .event(egui::Event::Text("Imprimer les affiches".into()));
+    app.settle();
+    app.press(Key::Enter);
+    task(&app.stored(), "Imprimer les affiches");
+}
+
+#[test]
+fn cells_change_what_they_show() {
+    let mut app = App::new(Options {
+        size: [1600.0, 820.0],
+        ..Options::default()
+    });
+    app.click("Priorité de « Photos des pains » : Normale");
+    app.click("Urgente");
+    app.click("Échéance de « Photos des pains » : Hier");
+    app.click("Demain");
+    app.click("Agent de « Choisir l’adresse du site » : Personne");
+    app.click("Moi");
+    app.click("Échéance de « Écrire l’histoire de la maison » : ");
+    app.click("Mois suivant");
+    app.click("15 janv. 2027");
+    let project = app.stored();
+    let photos = task(&project, "Photos des pains");
+    assert_eq!(photos.priority, Priority::P0);
+    assert_eq!(photos.due.as_deref(), Some("2026-12-29"));
+    let address = task(&project, "Choisir l’adresse du site");
+    assert_eq!(address.owner().unwrap().who, Author::Human("Ana".into()));
+    assert_eq!(address.status, Status::Todo, "confier n'est pas commencer");
+    let story = task(&project, "Écrire l’histoire de la maison");
+    assert_eq!(story.due.as_deref(), Some("2027-01-15"));
+}
+
+#[test]
+fn several_tasks_change_together() {
+    let mut app = App::new(Options::default());
+    app.click("Choisir « Photos des pains »");
+    app.node("Choisir « Choisir l’adresse du site »")
+        .click_modifiers(Modifiers::SHIFT);
+    app.settle();
+    assert!(app.has("4 tâches choisies"), "{}", app.names());
+    app.click("Priorité");
+    app.click("Basse");
+    let project = app.stored();
+    let priority = |title| task(&project, title).priority;
+    assert_eq!(priority("Photos des pains"), Priority::P3);
+    // Terminée, celle-ci ne change plus : c'est dit, et les suivantes changent quand même.
+    assert_eq!(priority("Horaires des fêtes"), Priority::P1);
+    assert_eq!(priority("Choisir l’adresse du site"), Priority::P3);
+    assert!(
+        app.has("la tâche est au statut « Terminée »"),
+        "{}",
+        app.names()
+    );
+    app.press(Key::Escape);
+    assert!(!app.has("tâches choisies"));
+}
+
+#[test]
+fn a_task_is_renamed_in_place() {
+    let mut app = App::new(Options::default());
+    app.node("Photos des pains").focus();
+    app.settle();
+    app.press(Key::F2);
+    app.harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    app.harness
+        .event(egui::Event::Text("Photos des brioches".into()));
+    app.settle();
+    app.press(Key::Enter);
+    task(&app.stored(), "Photos des brioches");
+}
+
+#[test]
+fn filters_narrow_the_sheet_and_stay_for_next_time() {
+    let mut app = App::new(Options::default());
+    app.click("Filtrer");
+    app.click("Arrêté");
+    app.press(Key::Escape);
+    assert!(app.has("Choisir « Photos des pains »"));
+    assert!(!app.has("Choisir « Panier et paiement »"));
+    let saved = Settings::load(&app.dir.path().join("settings.toml"));
+    assert_eq!(saved.projects[0].view.filter.phases.len(), 1);
+    app.click("Retirer le filtre Arrêté");
+    assert!(app.has("Choisir « Panier et paiement »"));
+
+    app.write("Rechercher une tâche", "histoire");
+    assert!(app.has("Choisir « Écrire l’histoire de la maison »"));
+    assert!(!app.has("Choisir « Panier et paiement »"));
+    app.write("Rechercher une tâche", "zzz");
+    assert!(app.has("Aucune tâche trouvée."));
+    app.click("Effacer la recherche");
+    assert!(app.has("Choisir « Panier et paiement »"));
+}
+
+#[test]
+fn what_agents_do_is_seen_and_heard() {
+    let mut app = App::new(Options::default());
+    app.take_cues();
+    let project = app.stored();
+    let order = task(&project, "Prendre commande pour le lendemain").id;
+    let note = Command::Note {
+        task: order,
+        text: "Les commandes ferment à 20 h.".into(),
+        next_step: String::new(),
+        corrects: None,
+        images: vec![],
+    };
+    app.agent("Vitrine", &note);
+    app.until("la nouvelle", |app| {
+        app.has("Les commandes ferment à 20 h.")
+    });
+    app.settle();
+    assert_eq!(app.take_cues(), [Cue::News]);
+
+    let ask = Command::Ask {
+        task: order,
+        text: "On livre aussi ?".into(),
+        options: vec!["Oui".into(), "Non".into()],
+        blocking: true,
+    };
+    app.agent("Vitrine", &ask);
+    app.until("la question", |app| app.has("Ce qui t’attend : 4"));
+    app.settle();
+    assert_eq!(app.take_cues(), [Cue::Call]);
+}
+
+#[test]
+fn the_activity_says_what_happened_since_the_last_visit() {
+    let mut app = App::new(Options::default());
+    app.click("Vues du projet : Activité");
+    let mark = "Ta dernière visite";
+    assert!(!app.has(mark), "première visite : tout est nouveau");
+    app.click("Ce qui t’attend : 3");
+    app.click("Site de la boulangerie");
+    assert!(!app.has(mark), "rien n'est arrivé");
+
+    app.click("Ce qui t’attend : 3");
+    let id = task(&app.stored(), "Prendre commande pour le lendemain").id;
+    let note = Command::Note {
+        task: id,
+        text: "Les heures de retrait sont affichées.".into(),
+        next_step: String::new(),
+        corrects: None,
+        images: Vec::new(),
+    };
+    app.agent("Vitrine", &note);
+    app.click("Site de la boulangerie");
+    app.until("le compte rendu", |app| {
+        app.has("Les heures de retrait sont affichées.")
+    });
+    assert!(app.has(mark));
+
+    // La fermeture termine la visite : au prochain lancement, tout est vu.
+    eframe::App::on_exit(app.harness.state_mut());
+    let saved = Settings::load(&app.dir.path().join("settings.toml"));
+    assert_eq!(saved.projects[0].view.visited, app.last_event().seq);
+}
+
+#[test]
+fn a_person_writes_to_the_agent() {
+    let mut app = App::new(Options::default());
+    app.click("Prendre commande pour le lendemain");
+    app.reach("Écrire à Vitrine");
+    app.write("Écrire à Vitrine", "Pense aux jours fériés.");
+    app.press(Key::Enter);
+    let EventBody::Message { text } = app.last_event().body else {
+        panic!("{:?}", app.last_event());
+    };
+    assert_eq!(text, "Pense aux jours fériés.");
+    assert!(
+        app.has("Pense aux jours fériés."),
+        "elle apparaît dans le déroulé"
+    );
+}
+
+#[test]
+fn a_change_made_twice_is_refused_out_loud() {
+    let mut app = App::new(Options::default());
+    app.click("Ce qui t’attend : 3");
+    app.take_cues();
+    // Quelqu'un d'autre a répondu juste avant, sur la même base.
+    let mut store = app.store();
+    let answer = Command::Answer {
+        question: 1,
+        text: "Celui de ma banque".into(),
+    };
+    let marc = trackstorm_core::Actor::Human("Marc".into());
+    store.execute(&marc, &answer, None).unwrap();
+    app.node("Le plus simple").click();
+    app.harness.step();
+    app.until("le refus", |app| app.has("a déjà été traitée"));
+    assert!(app.take_cues().contains(&Cue::Refuse));
+}
+
+#[test]
+fn settings_apply_at_once() {
+    let mut app = App::new(Options::default());
+    app.click("Réglages");
+    app.click("Langue : DE");
+    assert!(app.has("Wartet auf dich"));
+    app.click("Design: Dunkel");
+    assert!(app.ctx().global_style().visuals.dark_mode);
+    app.click("Töne: Keine");
+    app.take_cues();
+    app.press(Key::Escape);
+    app.click(
+        "Bread"
+            .to_owned()
+            .as_str()
+            .replace("Bread", "Photos des pains")
+            .as_str(),
+    );
+    assert!(app.take_cues().is_empty(), "plus aucun son");
+    let saved = Settings::load(&app.dir.path().join("settings.toml"));
+    assert_eq!(saved.lang, Some(trackstorm_i18n::Lang::De));
+}
+
+#[test]
+fn a_first_project_is_born_from_the_home_page() {
+    let mut app = App::new(Options {
+        demo: false,
+        ..Options::default()
+    });
+    let path = app.dir.path().join("Fournil.trackstorm");
+    *app.files.0.lock().unwrap() = Some(path.clone());
+    app.write("Nom du projet", "Le fournil");
+    app.click("Créer le projet");
+    app.until("le projet", |app| app.has("Aucune tâche pour l’instant."));
+    let store = app.store_at(&path);
+    assert_eq!(store.project().name, "Le fournil");
+    assert_eq!(store.project().prefix, "LF");
+    app.click("Écrire la première tâche");
+    app.harness
+        .event(egui::Event::Text("Allumer le four".into()));
+    app.settle();
+    app.press(Key::Enter);
+    task(app.store_at(&path).project(), "Allumer le four");
+}
+
+#[test]
+fn a_project_in_a_synchronised_folder_gets_a_lasting_warning() {
+    let mut app = App::new(Options {
+        demo: false,
+        ..Options::default()
+    });
+    let folder = app.dir.path().join("OneDrive");
+    std::fs::create_dir(&folder).unwrap();
+    *app.files.0.lock().unwrap() = Some(folder.join("Fournil.trackstorm"));
+    app.write("Nom du projet", "Le fournil");
+    app.click("Créer le projet");
+    app.until("le projet", |app| app.has("Aucune tâche pour l’instant."));
+    let warning = trackstorm_i18n::Lang::Fr.tr_with("app.synchronised", &[("service", "OneDrive")]);
+    assert!(app.has(&warning), "{}", app.names());
+    // Un risque pour les données ne s'efface pas tout seul.
+    app.harness.input_mut().time = Some(60.0);
+    app.settle();
+    assert!(app.has(&warning));
+    app.click("Fermer le message");
+    assert!(!app.has(&warning));
+}
+
+#[test]
+fn a_copy_of_an_open_project_is_not_opened_beside_it() {
+    let mut app = App::new(Options::default());
+    let copy = app.dir.path().join("Copie.trackstorm");
+    Store::backup(&Location::Sqlite(app.path()), &copy).unwrap();
+    *app.files.0.lock().unwrap() = Some(copy);
+    app.click("Ajouter un projet");
+    app.click("Ouvrir un projet");
+    // Deux copies s'écarteraient l'une de l'autre sans que personne le voie.
+    app.until("l'explication", |app| app.has("est déjà ouvert"));
+    app.harness.step();
+    let menu = app.harness.query_all_by_label("Site de la boulangerie");
+    assert_eq!(menu.count(), 1, "{}", app.names());
+    assert!(app.has("Prendre commande pour le lendemain"), "l'original");
+}
+
+#[test]
+fn a_project_that_cannot_open_says_why() {
+    let mut app = App::new(Options {
+        demo: false,
+        ..Options::default()
+    });
+    let photo = app.dir.path().join("photo.trackstorm");
+    std::fs::write(&photo, b"pas un projet").unwrap();
+    *app.files.0.lock().unwrap() = Some(photo.clone());
+    app.click("Ouvrir un projet");
+    app.until("l'explication", |app| {
+        app.has("n’est pas un projet TrackStorm")
+    });
+    app.click("Retirer du menu");
+    assert!(app.has("Rien n’a été effacé."));
+    assert_eq!(std::fs::read(photo).unwrap(), b"pas un projet");
+}
+
+#[test]
+fn an_older_project_is_updated_after_a_copy() {
+    let mut app = App::new(Options {
+        demo: false,
+        ..Options::default()
+    });
+    let old = app.dir.path().join("Ancien.trackstorm");
+    let data = "../trackstorm-store/tests/data/format-1.trackstorm";
+    std::fs::copy(data, &old).unwrap();
+    *app.files.0.lock().unwrap() = Some(old.clone());
+    app.click("Ouvrir un projet");
+    app.until("la proposition", |app| app.has("Mettre à jour le projet"));
+    app.click("Mettre à jour le projet");
+    app.until("la feuille", |app| app.has("Vues du projet : Tableau"));
+    let copy = app.dir.path().join("Ancien (avant mise à jour).trackstorm");
+    assert_eq!(
+        std::fs::read(copy).unwrap().len(),
+        std::fs::read(data).unwrap().len()
+    );
+}
+
+#[test]
+fn a_project_is_renamed_from_the_keyboard() {
+    let mut app = App::new(Options::default());
+    app.node("Site de la boulangerie").focus();
+    app.settle();
+    app.click("Options de Site de la boulangerie");
+    app.click("Renommer");
+    assert!(app.node("Nom du projet").is_focused(), "prêt à écrire");
+    app.write("Nom du projet", " du coin");
+    app.press(egui::Key::Enter);
+    app.until("le nouveau nom", |app| {
+        app.stored().name == "Site de la boulangerie du coin"
+    });
+}
+
+#[test]
+fn a_project_is_told_how_to_meet_an_agent() {
+    let mut app = App::new(Options::default());
+    app.node("Site de la boulangerie").focus();
+    app.settle();
+    app.click("Options de Site de la boulangerie");
+    app.click("Connecter une IA");
+    assert!(app.has("claude mcp add trackstorm -- \"trackstorm-mcp\""));
+    app.press(Key::Escape);
+    assert!(!app.has("claude mcp add"));
+}
+
+#[test]
+fn the_kanban_and_the_keyboard_open_a_task() {
+    let mut app = App::new(Options::default());
+    app.harness
+        .key_press_modifiers(Modifiers::COMMAND, Key::Num2);
+    app.settle();
+    assert!(app.has("Attend quelqu’un : 3"));
+    let card = "Photos des pains";
+    let mut nodes = app.harness.query_all_by(|n| {
+        n.role() == Role::Button && n.label().is_some_and(|l| l.starts_with(card))
+    });
+    nodes.next().unwrap().click();
+    drop(nodes);
+    app.settle();
+    assert!(app.has("Fermer la tâche"));
+    app.press(Key::Escape);
+    assert!(!app.has("Fermer la tâche"));
+}
+
+#[test]
+fn a_card_is_dropped_only_where_a_gesture_leads() {
+    let mut app = App::new(Options::default());
+    app.harness
+        .key_press_modifiers(Modifiers::COMMAND, Key::Num2);
+    app.settle();
+    let lane =
+        |app: &App, name: &str| app.harness.get_by_label(name).rect().center() + vec2(0.0, 420.0);
+    let card = |app: &App, title: &str| {
+        let mut nodes = app
+            .harness
+            .query_all_by(|n| n.role() == Role::Button && n.label().is_some_and(|l| l == title));
+        // Le titre se lit aussi dans le menu, chez l'agent qui y travaille.
+        nodes.next_back().unwrap().rect().center()
+    };
+
+    // Approuvée d'un geste.
+    let (from, to) = (
+        card(&app, "Refaire la page d’accueil"),
+        lane(&app, "Terminé : 1"),
+    );
+    app.carry(from, to);
+    app.harness.drop_at(to);
+    app.settle();
+    app.until("la validation", |app| {
+        task(&app.stored(), "Refaire la page d’accueil").status == Status::Done
+    });
+
+    // Plusieurs gestes mènent à « En cours » : on demande lequel.
+    let (from, to) = (
+        card(&app, "Choisir l’adresse du site"),
+        lane(&app, "En cours : 1"),
+    );
+    app.carry(from, to);
+    app.harness.drop_at(to);
+    app.settle();
+    assert!(app.has("Je m’en occupe") && !app.has("C’est déjà fait"));
+    app.click("Je m’en occupe");
+    app.until("la prise", |app| {
+        task(&app.stored(), "Choisir l’adresse du site").status == Status::InProgress
+    });
+
+    // Une tâche terminée ne se remet pas en cours, et Échap renonce.
+    let before = app.stored();
+    let (from, to) = (card(&app, "Horaires des fêtes"), lane(&app, "En cours : 2"));
+    app.carry(from, to);
+    app.harness.drop_at(to);
+    app.settle();
+    let (from, to) = (card(&app, "Photos des pains"), lane(&app, "Terminé : 2"));
+    app.carry(from, to);
+    app.press(Key::Escape);
+    app.harness.drop_at(to);
+    app.settle();
+    assert!(!app.has("Fermer la tâche"));
+    assert_eq!(app.stored(), before);
+
+    // Changer de vue en la tenant y renonce aussi : au retour, elle ne tombe pas sous la souris.
+    app.carry(from, to);
+    let press = |app: &mut App, key| {
+        app.harness.key_press_modifiers(Modifiers::COMMAND, key);
+        app.settle();
+    };
+    press(&mut app, Key::Num1);
+    app.harness.drop_at(to);
+    app.settle();
+    press(&mut app, Key::Num2);
+    app.settle();
+    assert!(!app.has("Fermer la tâche"));
+    assert_eq!(app.stored(), before);
+}
+
+#[test]
+fn arrows_walk_through_the_cells() {
+    let mut app = App::new(Options::default());
+    app.node("Photos des pains").focus();
+    app.settle();
+    app.press(Key::ArrowDown);
+    assert!(app.node("Écrire l’histoire de la maison").is_focused());
+    app.press(Key::ArrowRight);
+    assert!(
+        app.node("État de « Écrire l’histoire de la maison » : À faire")
+            .is_focused()
+    );
+    app.press(Key::Enter);
+    assert!(app.has("Je m’en occupe"));
+    app.press(Key::Escape);
+    assert!(!app.has("Je m’en occupe"));
+}
+
+/// Rien ne bouge : rien ne doit être redessiné, la batterie d'un portable en dépend.
+#[test]
+fn a_still_window_asks_for_nothing() {
+    let mut app = App::new(Options {
+        settings: Settings::default(),
+        ..Options::default()
+    });
+    app.click("Prendre commande pour le lendemain");
+    app.harness.run();
+    app.settle();
+    let delay = app.harness.output().viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+    assert!(delay.as_secs() >= 5, "redessine dans {delay:?}");
+}
+
+/// Un lecteur d'écran ne trouve ni bouton muet, ni deux boutons au même nom.
+#[test]
+fn every_control_has_its_own_name() {
+    for open in ["Panier et paiement", "Refaire la page d’accueil"] {
+        let mut app = App::new(Options::default());
+        app.click(open);
+        let mut seen = std::collections::BTreeMap::new();
+        for node in app.harness.query_all_by(|n| {
+            matches!(
+                n.role(),
+                Role::Button | Role::CheckBox | Role::RadioButton | Role::TextInput | Role::Slider
+            )
+        }) {
+            let node = node.accesskit_node();
+            let name = node.label().unwrap_or_default();
+            assert!(
+                !name.trim().is_empty(),
+                "sans nom : {:?} {:?}",
+                node.role(),
+                node.bounding_box()
+            );
+            *seen
+                .entry((format!("{:?}", node.role()), name))
+                .or_insert(0) += 1;
+        }
+        let twice: Vec<_> = seen.iter().filter(|(_, n)| **n > 1).collect();
+        assert!(twice.is_empty(), "noms en double : {twice:?}");
+    }
+}
