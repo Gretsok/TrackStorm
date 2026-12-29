@@ -6,6 +6,19 @@ Every change that matters to TrackStorm users, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **If TrackStorm crashes, it says so the next time it starts.** It shows the log of what happened and can
+  open a GitHub page, already filled in, to report it. Nothing is sent on its own: the log stays on your
+  computer, without project names or locations, but the message of a crash may quote some. The latest logs
+  open from the settings, "Application logs".
+
+### Fixed
+
+- If TrackStorm cannot open its window, it says why. It used to close without a word.
+- If TrackStorm can no longer save anything, it says so at once. Your actions were lost with nothing to show
+  it.
+
 ## [0.1.1] - 2026-12-29
 
 ### Fixed

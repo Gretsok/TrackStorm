@@ -111,6 +111,8 @@ dans une sauvegarde. L'une d'elles, retirée d'une copie, n'y était plus.
 - [x] Glisser une carte du Kanban : seules les colonnes où un geste mène s'éclairent
 - [x] « Ta dernière visite », dans l'activité
 - [x] Animations, avec un réglage pour les réduire ; sons, avec un réglage pour les couper
+- [x] Journal de l'application ; un plantage se dit au lancement suivant et se signale ; un fil des projets
+      arrêté se voit aussitôt
 - [x] Vraie fenêtre, sur un projet d'exemple
 - [x] Vraie fenêtre, avec une IA qui écrit en même temps
 

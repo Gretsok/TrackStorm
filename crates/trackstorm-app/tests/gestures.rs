@@ -680,6 +680,63 @@ fn arrows_walk_through_the_cells() {
     assert!(!app.has("Je m’en occupe"));
 }
 
+fn after_a_crash() -> Options {
+    Options {
+        crash: Some(trackstorm_app::journal::Crash {
+            journal: "/journaux/trackstorm-1.txt".into(),
+            version: "0.1.0".into(),
+            place: "crates/trackstorm-app/src/sheet.rs:12:9".into(),
+        }),
+        ..Options::default()
+    }
+}
+
+#[test]
+fn a_crash_is_told_at_the_next_start_and_can_be_reported() {
+    let mut app = App::new(after_a_crash());
+    assert!(app.has("C’était la version 0.1.0."));
+    app.click("Voir le journal");
+    let report = app.opened_by_a_click_on("Signaler");
+    assert!(report[0].contains("sheet.rs:12:9"), "{report:?}");
+    app.click("Continuer");
+    assert!(!app.has("a planté"));
+    app.click("Réglages");
+    app.reach("Journaux de l’application");
+    app.click("Journaux de l’application");
+    let journals = app.dir.path().join("journaux");
+    let opened = app.files.1.lock().unwrap().clone();
+    assert_eq!(opened, ["/journaux/trackstorm-1.txt".into(), journals]);
+}
+
+#[test]
+fn enter_or_escape_is_enough_to_go_on_after_a_crash() {
+    for key in [Key::Enter, Key::Escape] {
+        let mut app = App::new(after_a_crash());
+        app.press(key);
+        assert!(!app.has("a planté"), "{key:?}");
+    }
+}
+
+/// Sans le fil des projets, un geste se perdrait sans que personne le voie.
+#[test]
+fn nothing_is_lost_in_silence_once_the_projects_thread_is_gone() {
+    let mut app = App::new(Options::default());
+    app.harness.state_mut().stop_projects();
+    app.settle();
+    let warning = "n’enregistre plus rien";
+    assert!(app.has(warning));
+    app.click("Fermer le message");
+    assert!(!app.has(warning), "dit une seule fois");
+    let before = app.last_event().seq;
+    app.click("Prendre commande pour le lendemain");
+    app.reach("Écrire à Vitrine");
+    app.write("Écrire à Vitrine", "Tu me lis ?");
+    app.press(Key::Enter);
+    assert!(app.has(warning), "un geste perdu se dit");
+    assert_eq!(app.last_event().seq, before);
+    assert!(app.has("Tu me lis ?"), "le texte n'est pas perdu");
+}
+
 /// Rien ne bouge : rien ne doit être redessiné, la batterie d'un portable en dépend.
 #[test]
 fn a_still_window_asks_for_nothing() {

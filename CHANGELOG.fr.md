@@ -7,6 +7,19 @@ suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de
 
 ## [Non publié]
 
+### Ajouts
+
+- **Si TrackStorm plante, il le dit au lancement suivant.** Il montre le journal de ce qui s'est passé et
+  peut ouvrir une page GitHub déjà remplie pour le signaler. Rien ne part tout seul : le journal reste sur
+  votre ordinateur, sans nom ni emplacement de projet, mais le message d'un plantage peut en citer. Les
+  derniers journaux s'ouvrent depuis les réglages, « Journaux de l'application ».
+
+### Corrections
+
+- Si TrackStorm ne peut pas ouvrir sa fenêtre, il dit pourquoi. Il se fermait sans un mot.
+- Si TrackStorm ne peut plus rien enregistrer, il le dit aussitôt. Vos gestes se perdaient sans que rien ne
+  le montre.
+
 ## [0.1.1] - 2026-12-29
 
 ### Corrections

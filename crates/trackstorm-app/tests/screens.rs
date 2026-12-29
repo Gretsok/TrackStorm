@@ -186,3 +186,34 @@ fn board_held() {
     app.carry(from, lane + egui::vec2(-30.0, 300.0));
     app.snapshot("board_held");
 }
+
+fn after_a_crash(options: Options) -> Options {
+    Options {
+        crash: Some(trackstorm_app::journal::Crash {
+            journal: "/journaux/trackstorm-1.txt".into(),
+            version: "0.1.0".into(),
+            place: "crates/trackstorm-app/src/sheet.rs:12:9".into(),
+        }),
+        ..options
+    }
+}
+
+#[test]
+fn crash() {
+    App::new(after_a_crash(Options::default())).snapshot("crash_light");
+}
+
+#[test]
+fn crash_dark() {
+    App::new(after_a_crash(dark())).snapshot("crash_dark");
+}
+
+/// Les textes les plus longs, dans la plus petite fenêtre.
+#[test]
+fn crash_german() {
+    let options = Options {
+        size: [760.0, 520.0],
+        ..speaking(Lang::De)
+    };
+    App::new(after_a_crash(options)).snapshot("crash_german");
+}

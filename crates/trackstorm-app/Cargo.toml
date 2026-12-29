@@ -17,6 +17,8 @@ egui.workspace = true
 image.workspace = true
 # Heure locale seulement : les dates du projet restent en temps universel.
 jiff = "1.1"
+log.workspace = true
+open.workspace = true
 rfd.workspace = true
 serde.workspace = true
 sys-locale = "0.3"

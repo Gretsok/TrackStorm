@@ -3,6 +3,7 @@
 
 use crate::{
     effects::{Effects, Seen},
+    journal::Crash,
     pictures::Pictures,
     rows::{BandKind, Lane, Moment, Row, View},
     settings::{SavedLocation, Settings},
@@ -210,6 +211,8 @@ pub enum Dialog {
     /// Relier une IA à ce projet.
     ConnectAi(Slot),
     RenameProject(Slot),
+    /// Le lancement précédent a planté.
+    Crash,
 }
 
 /// Ce que la personne est en train de faire. Rien de tout cela n'est enregistré.
@@ -237,6 +240,8 @@ pub struct Screen {
     /// La capture retourne à sa vignette depuis cette heure.
     pub zoom_closing: Option<f64>,
     pub dialog: Option<Dialog>,
+    /// Ce que dit [`Dialog::Crash`].
+    pub crash: Option<Crash>,
     /// Champ à prendre à la prochaine image.
     pub focus: Option<egui::Id>,
     /// Ligne à montrer dans la feuille : la tâche vient d'être créée ou ouverte d'ailleurs.
@@ -297,6 +302,39 @@ pub enum Action {
     Backup(Slot),
     RemoveProject(Slot),
     DismissNotice(u64),
+    /// Montre le dossier des journaux de l'application.
+    ShowJournals,
+    /// Montre le journal du lancement qui a planté.
+    ShowCrashJournal,
+}
+
+impl Action {
+    /// Pour le journal de l'application : le geste, sans rien de ce qu'il contient.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Go(_) => "Go",
+            Self::Open(..) => "Open",
+            Self::CloseCard => "CloseCard",
+            Self::Do { .. } => "Do",
+            Self::View(..) => "View",
+            Self::Settings(_) => "Settings",
+            Self::Listen(_) => "Listen",
+            Self::Copy(_) => "Copy",
+            Self::NewTask { .. } => "NewTask",
+            Self::CreateProject(_) => "CreateProject",
+            Self::PickProject => "PickProject",
+            Self::OpenLocation(_) => "OpenLocation",
+            Self::Connect { .. } => "Connect",
+            Self::GivePassword(..) => "GivePassword",
+            Self::Retry(_) => "Retry",
+            Self::Upgrade(_) => "Upgrade",
+            Self::Backup(_) => "Backup",
+            Self::RemoveProject(_) => "RemoveProject",
+            Self::DismissNotice(_) => "DismissNotice",
+            Self::ShowJournals => "ShowJournals",
+            Self::ShowCrashJournal => "ShowCrashJournal",
+        }
+    }
 }
 
 /// Ce que tout écran peut lire et demander.
