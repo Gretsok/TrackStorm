@@ -91,6 +91,18 @@ fn inbox() {
     app.snapshot("inbox");
 }
 
+/// Une réponse plus longue que le champ : elle va à la ligne sans toucher le cadre.
+#[test]
+fn inbox_answer() {
+    let mut app = App::new(Options::default());
+    app.click("Ce qui t’attend : 3");
+    app.click("Autre réponse");
+    let answer = "Je préfère celui de ma banque, mais demande-lui d’abord ses délais : on ouvre \
+                  dans dix jours et je ne veux pas attendre.";
+    app.write("Ta réponse", answer);
+    app.snapshot("inbox_answer");
+}
+
 #[test]
 fn filter_menu() {
     let mut app = App::new(Options::default());

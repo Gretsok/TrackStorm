@@ -511,7 +511,6 @@ impl Field<'_> {
             .text_color(p.ink)
             .hint_text(egui::RichText::new(self.hint).color(p.soft))
             .frame(egui::Frame::NONE)
-            .margin(egui::Margin::ZERO)
             .align(egui::Align2::LEFT_CENTER)
             .desired_width(inside.width());
         let response = ui.put(inside, edit.min_size(inside.size()));
@@ -526,6 +525,13 @@ pub fn name_field(ui: &Ui, response: &Response, name: &str) {
     ui.ctx().accesskit_node_builder(response.id, |node| {
         node.set_label(name.to_owned());
     });
+}
+
+/// Une phrase à part, à partir d'un texte fait pour entrer dans une autre.
+pub fn sentence(text: &str) -> String {
+    let mut letters = text.chars();
+    let first = letters.next().into_iter().flat_map(char::to_uppercase);
+    first.chain(letters).chain(['.']).collect()
 }
 
 /// Paragraphe sur plusieurs lignes, dans la largeur disponible.

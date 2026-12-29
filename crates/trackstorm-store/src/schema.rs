@@ -2,7 +2,7 @@
 //! `BIGINT` 0/1, et les petits objets toujours lus d'un bloc sont en JSON.
 
 use crate::StoreError;
-use crate::sql::{Connection, Dialect, Result, corrupt};
+use crate::sql::{Connection, Dialect, Result, Value, corrupt};
 
 /// Migrations dans l'ordre : l'indice + 1 est le numéro de version. Chaque script doit laisser
 /// `schema_version.version` égal à son numéro (le premier crée la table et la ligne).
@@ -219,6 +219,60 @@ fn schema_objects(conn: &mut Connection) -> Result<Vec<[String; 4]>> {
         })
         .collect::<Result<Vec<_>>>()?;
     all.sort();
+    Ok(all)
+}
+
+/// Clé du verrou consultatif PostgreSQL qui sérialise les créations concurrentes (« TRACKSTO »).
+const CREATE_LOCK_KEY: i64 = 0x5452_4143_4B53_544F;
+
+/// Crée les tables du format `version` là où il n'y a pas encore de projet. À appeler dans une
+/// transaction d'écriture.
+pub(crate) fn create(conn: &mut Connection, version: i64) -> Result<()> {
+    if conn.dialect() == Dialect::Postgres {
+        conn.execute(
+            "SELECT pg_advisory_xact_lock(?)",
+            &[Value::Int(CREATE_LOCK_KEY)],
+        )?;
+    }
+    if project_exists(conn)? {
+        return Err(StoreError::AlreadyExists);
+    }
+    migrate_to(conn, version)
+}
+
+pub(crate) struct Column {
+    pub(crate) name: String,
+    /// PostgreSQL type les paramètres, y compris les `NULL`.
+    pub(crate) is_integer: bool,
+}
+
+/// Les tables de données de cette base et leurs colonnes : un format ancien en a moins.
+pub(crate) fn data_tables(conn: &mut Connection) -> Result<Vec<(&'static str, Vec<Column>)>> {
+    let mut all = Vec::new();
+    for table in DATA_TABLES {
+        let found = match conn.dialect() {
+            Dialect::Sqlite => conn.query(
+                "SELECT name, type FROM pragma_table_info(?) ORDER BY cid",
+                &[table.into()],
+            )?,
+            Dialect::Postgres => conn.query(
+                "SELECT column_name::text, data_type::text FROM information_schema.columns \
+                 WHERE table_schema = current_schema() AND table_name::text = ? ORDER BY ordinal_position",
+                &[table.into()],
+            )?,
+        };
+        let columns = found.iter().map(|column| {
+            let is_integer = column.text(1)?.eq_ignore_ascii_case("bigint");
+            Ok(Column {
+                name: column.text(0)?,
+                is_integer,
+            })
+        });
+        let columns = columns.collect::<Result<Vec<_>>>()?;
+        if !columns.is_empty() {
+            all.push((table, columns));
+        }
+    }
     Ok(all)
 }
 
