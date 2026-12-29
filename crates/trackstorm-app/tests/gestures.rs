@@ -7,7 +7,8 @@ use egui::{Key, Modifiers, accesskit::Role, vec2};
 use egui_kittest::kittest::{NodeT, Queryable};
 use trackstorm_app::settings::Settings;
 use trackstorm_core::{
-    Author, Command, EventBody, Phase, Priority, Project, QuestionOutcome, Status, Task,
+    Actor, Author, Command, EventBody, NewSession, Phase, Priority, Project, QuestionOutcome,
+    Status, Task,
 };
 use trackstorm_sound::Cue;
 use trackstorm_store::{Location, Store};
@@ -246,6 +247,26 @@ fn what_agents_do_is_seen_and_heard() {
     app.until("la question", |app| app.has("Ce qui t’attend : 4"));
     app.settle();
     assert_eq!(app.take_cues(), [Cue::Call]);
+}
+
+/// Celui qui aide sur la tâche d'un autre travaille aussi : la barre de gauche dit sur quoi.
+#[test]
+fn an_agent_that_helps_is_not_idle() {
+    let mut app = App::new(Options::default());
+    let cart = task(&app.stored(), "Panier et paiement").id;
+    let arrival = Command::RegisterSession(NewSession {
+        label: "Relecture".into(),
+        ..NewSession::default()
+    });
+    let ana = Actor::Human("Ana".into());
+    app.store().execute(&ana, &arrival, None).unwrap();
+    app.until("l'arrivée", |app| app.has("Relecture : Sans tâche"));
+    let join = Command::Join {
+        task: cart,
+        scope: "Relire le code".into(),
+    };
+    app.agent("Relecture", &join);
+    app.until("sa tâche", |app| app.has("Relecture : Panier et paiement"));
 }
 
 #[test]
