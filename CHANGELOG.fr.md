@@ -28,7 +28,8 @@ suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de
   manque. La règle se change pour tout le projet. Deux agents ne prennent jamais la même tâche.
 - **Des sons discrets et des animations courtes**, qui se réduisent ou se coupent. Thèmes clair et sombre.
 - **Cinq langues** : français, anglais, italien, allemand et espagnol.
-- **Le travail en équipe**, en mettant le projet dans une base PostgreSQL.
+- **Le travail en équipe**, en mettant le projet dans une base PostgreSQL : dès le début, ou plus tard avec
+  tout son historique.
 - **Une ligne de commande** pour les mêmes gestes, et pour copier ou restaurer un projet.
 
 [Non publié]: https://github.com/Gretsok/TrackStorm/compare/v0.1.0...HEAD

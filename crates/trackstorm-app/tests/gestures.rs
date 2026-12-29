@@ -439,6 +439,21 @@ fn an_older_project_is_updated_after_a_copy() {
 }
 
 #[test]
+fn a_project_is_renamed_from_the_keyboard() {
+    let mut app = App::new(Options::default());
+    app.node("Site de la boulangerie").focus();
+    app.settle();
+    app.click("Options de Site de la boulangerie");
+    app.click("Renommer");
+    assert!(app.node("Nom du projet").is_focused(), "prêt à écrire");
+    app.write("Nom du projet", " du coin");
+    app.press(egui::Key::Enter);
+    app.until("le nouveau nom", |app| {
+        app.stored().name == "Site de la boulangerie du coin"
+    });
+}
+
+#[test]
 fn a_project_is_told_how_to_meet_an_agent() {
     let mut app = App::new(Options::default());
     app.node("Site de la boulangerie").focus();

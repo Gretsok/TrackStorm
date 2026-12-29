@@ -356,8 +356,8 @@ pub fn prompt_box(
         .id(id)
         .font(theme::regular(BODY))
         .text_color(cx.p.ink)
-        .frame(egui::Frame::NONE)
-        .margin(egui::Margin::symmetric(11, 9))
+        // Les marges d'un champ sans cadre viennent de ce cadre-là, pas de `margin`.
+        .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(11, 9)))
         .desired_rows(2)
         // Entrée envoie ; Majuscule et Entrée vont à la ligne.
         .return_key(egui::KeyboardShortcut::new(

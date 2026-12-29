@@ -148,6 +148,16 @@ que tout le monde peut joindre.
    trackstorm-cli --project postgres://lea@db.example.com/site new "Site de l'entreprise" --prefix WEB
    ```
 
+   Le projet existe déjà dans un fichier ? Mettez-le dans la base, avec ses numéros, son historique et ses
+   captures :
+
+   ```sh
+   trackstorm-cli --project postgres://lea@db.example.com/site restore mon-projet.trackstorm
+   ```
+
+   Ensuite, retirez le fichier du menu et reconnectez vos IA à la base : ce qui s'écrirait encore dans le
+   fichier n'irait plus à l'équipe.
+
 3. La même personne donne leurs droits aux autres : `trackstorm-cli grants malik` écrit les commandes à
    lancer sur la base.
 4. Chacun clique sur **+** à côté de **Projets**, puis sur **Rejoindre une équipe**, et donne l'adresse et

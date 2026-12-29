@@ -132,6 +132,11 @@ fn connect(ui: &mut Ui, cx: &mut Cx<'_>, project: &ProjectState, close: &mut boo
     }
 }
 
+/// Le champ où l'on renomme un projet, pour y aller dès l'ouverture.
+pub fn name_field() -> Id {
+    Id::unique("project-name")
+}
+
 fn rename(ui: &mut Ui, cx: &mut Cx<'_>, project: &ProjectState, close: &mut bool) {
     let p = cx.p;
     widgets::paragraph(
@@ -144,7 +149,7 @@ fn rename(ui: &mut Ui, cx: &mut Cx<'_>, project: &ProjectState, close: &mut bool
     let mut text = cx.screen.draft("project-name").clone();
     let name = cx.tr("app.project_name");
     let field = Field {
-        id: Id::unique("project-name"),
+        id: name_field(),
         name,
         hint: name,
         framed: true,
