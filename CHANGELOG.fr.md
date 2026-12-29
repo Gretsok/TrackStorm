@@ -9,10 +9,27 @@ suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de
 
 ### Ajouts
 
+- **Un projet peut avoir un plan partagé.** Un nouvel onglet « Plan » garde un seul texte pour tout le
+  monde : où va le projet, les choix faits, ce qui reste à décider. Une IA reste sur sa tâche : elle ne lit
+  le plan, ou ne l'écrit, que si vous le lui demandez. Les versions précédentes sont gardées, et vous pouvez
+  en reprendre une. En ligne de commande : `plan`.
+- **Chaque tâche a sa branche Git.** Si le projet a un dépôt, le tableau, le Kanban et la fiche montrent la
+  branche, et l'IA est priée d'y travailler. Un clic l'ouvre sur GitHub, copie son nom ou le change. Sans
+  dépôt, rien ne parle de branches. TrackStorm trouve le dépôt tout seul quand une IA y travaille ; vous
+  pouvez aussi le donner, « Dépôt Git » dans le menu du projet.
+- **Voyez où en est chaque branche sur GitHub** : envoyée ou non, et sa demande de fusion (en brouillon,
+  ouverte, fusionnée ou fermée). Si cet ordinateur n'a pas accès à GitHub, une petite icône à côté de la
+  branche explique comment se connecter avec GitHub CLI, par le navigateur ou avec un token. La connexion
+  reste sur votre ordinateur : TrackStorm ne voit jamais le token.
 - **Si TrackStorm plante, il le dit au lancement suivant.** Il montre le journal de ce qui s'est passé et
   peut ouvrir une page GitHub déjà remplie pour le signaler. Rien ne part tout seul : le journal reste sur
   votre ordinateur, sans nom ni emplacement de projet, mais le message d'un plantage peut en citer. Les
   derniers journaux s'ouvrent depuis les réglages, « Journaux de l'application ».
+
+### Changements
+
+- Les projets changent de format. TrackStorm propose de mettre à jour les vôtres quand vous les ouvrez, et
+  en garde une copie ; les versions plus anciennes ne peuvent ensuite plus les ouvrir.
 
 ### Corrections
 

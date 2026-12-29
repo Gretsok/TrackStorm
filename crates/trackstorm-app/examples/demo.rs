@@ -2,10 +2,11 @@
 //!
 //! ```text
 //! cargo run --release -p trackstorm-app --example demo -- [--lang en] [--dark] [--tasks 10000]
-//!     [--open projet.trackstorm] [--measure] [--shot image.png [--wait 10]]
+//!     [--open projet.trackstorm] [--git | --no-github] [--measure] [--shot image.png [--wait 10]]
 //! ```
 //!
 //! `--open` montre ce projet-ci au lieu de l'exemple : de quoi regarder une IA y écrire.
+//! `--git` donne un dépôt à l'exemple ; `--no-github` aussi, mais sans accès à GitHub.
 //! `--measure` fait défiler le tableau quelques secondes et dit combien coûte une image.
 //! `--shot` enregistre ce que la carte graphique a vraiment dessiné après `--wait` secondes, 3 sans
 //! cette option, puis ferme. Ces deux-là se taisent.
@@ -20,8 +21,10 @@ use std::{
 };
 use trackstorm_app::{
     app::{Services, TrackStorm},
+    github::Git,
     settings::{Settings, SoundChoice, ThemeChoice},
 };
+use trackstorm_git::Access;
 use trackstorm_i18n::Lang;
 
 struct Demo {
@@ -127,7 +130,8 @@ fn main() -> eframe::Result {
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     let now = now.expect("une horloge à l'heure").as_millis() as i64;
     let open = value("--open").map(PathBuf::from);
-    demo::create(&project, now, lang != Lang::Fr);
+    let git = has("--git") || has("--no-github");
+    demo::create(&project, now, lang != Lang::Fr, git);
     if let Some(tasks) = value("--tasks").and_then(|n| n.parse().ok()) {
         demo::fill(&project, now, tasks, 0);
     }
@@ -148,8 +152,21 @@ fn main() -> eframe::Result {
         ..Settings::default()
     };
     settings.save(&settings_path).expect("des réglages écrits");
+    // Le dépôt de l'exemple n'existe pas : GitHub répond ici à la main.
+    let connected = !has("--no-github");
+    let git = Git {
+        branches: Box::new(move |_, names| {
+            if connected {
+                Ok(demo::branches(names))
+            } else {
+                Err(Access::NoCli)
+            }
+        }),
+        ..Git::default()
+    };
     let services = Services {
         settings_path: Some(settings_path),
+        git: if open.is_some() { Git::default() } else { git },
         ..Services::default()
     };
     let (measure, shot) = (has("--measure"), value("--shot").map(PathBuf::from));

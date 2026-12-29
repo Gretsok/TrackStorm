@@ -4589,6 +4589,7 @@ dependencies = [
  "tempfile",
  "toml",
  "trackstorm-core",
+ "trackstorm-git",
  "trackstorm-i18n",
  "trackstorm-image",
  "trackstorm-sound",
@@ -4622,6 +4623,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "trackstorm-git"
+version = "0.1.1"
+dependencies = [
+ "serde_json",
+ "tempfile",
+ "trackstorm-core",
+]
+
+[[package]]
 name = "trackstorm-i18n"
 version = "0.1.1"
 dependencies = [
@@ -4651,6 +4661,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "trackstorm-core",
+ "trackstorm-git",
  "trackstorm-i18n",
  "trackstorm-image",
  "trackstorm-store",

@@ -10,7 +10,7 @@ use crate::sql::{Connection, Dialect, Result, Value, corrupt};
 /// Ce numéro est le **format** des données ([`crate::FORMAT`]) : tout changement que des versions
 /// plus anciennes comprendraient mal ajoute une migration, même s'il ne touche à aucune table (un
 /// nouveau genre d'événement, une règle qui change le sens d'un champ).
-pub(crate) const MIGRATIONS: &[&str] = &[V1, V2];
+pub(crate) const MIGRATIONS: &[&str] = &[V1, V2, V3];
 
 pub(crate) const CURRENT_VERSION: i64 = MIGRATIONS.len() as i64;
 
@@ -158,6 +158,16 @@ CREATE TABLE images (
 );
 
 UPDATE schema_version SET version = 2;
+";
+
+// Plan partagé, dépôt Git et branche de chaque tâche. Un dépôt `NULL` n'a jamais été dit ; vide, une
+// personne a dit qu'il n'y en a pas.
+const V3: &str = "
+ALTER TABLE project ADD COLUMN plan TEXT;
+ALTER TABLE project ADD COLUMN repository TEXT;
+ALTER TABLE tasks ADD COLUMN branch TEXT NOT NULL DEFAULT '';
+
+UPDATE schema_version SET version = 3;
 ";
 
 /// La base contient-elle un projet TrackStorm (table `schema_version`) ?

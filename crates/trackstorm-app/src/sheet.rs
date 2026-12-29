@@ -3,6 +3,7 @@
 
 use crate::{
     effects::Effect,
+    git,
     icons::{Icon, phase_glyph, priority_bars},
     motion,
     pictures::{Detail, Shown},
@@ -39,6 +40,7 @@ pub fn column_key(column: Column) -> &'static str {
         Column::Title => "column.title",
         Column::Phase => "column.phase",
         Column::Owner => "column.owner",
+        Column::Branch => "column.branch",
         Column::News => "column.news",
         Column::Priority => "column.priority",
         Column::Progress => "column.progress",
@@ -60,6 +62,7 @@ fn usual_width(painter: &egui::Painter, lang: Lang, column: Column) -> f32 {
             widths.into_iter().fold(100.0, f32::max) + 22.0
         }
         Column::Owner => 118.0,
+        Column::Branch => 176.0,
         // Celle-ci prend ce que les autres laissent.
         Column::News => 200.0,
         Column::Priority => 106.0,
@@ -185,8 +188,7 @@ pub fn show(ui: &mut Ui, cx: &mut Cx<'_>, project: &ProjectState) {
     if !view.widths.contains_key(&Column::Title) {
         name = name.min((screen.width() * 0.42).max(180.0));
     }
-    let shown: Vec<_> = Column::OPTIONAL
-        .into_iter()
+    let shown: Vec<_> = Column::of(&snapshot.project)
         .filter(|c| !view.hidden.contains(c))
         .collect();
     let fixed: f32 = shown.iter().map(|c| width(*c)).sum();
@@ -887,6 +889,25 @@ impl Sheet<'_, '_> {
                     widgets::put_text(&painter, left, &value, font, p.soft, room);
                 }
             },
+            Column::Branch => {
+                let github = &self.project.github;
+                let name = project.branch_of(task);
+                let state = github.state(name);
+                let right = pos2(shown.right() - 8.0, left.y);
+                let mut kept = git::paint_pull(&painter, p, right, state);
+                if kept == 0.0 && !name.is_empty() && github.to_connect().is_some() {
+                    kept = 20.0;
+                }
+                let ink = git::name_ink(p, task, state);
+                let font = theme::regular(BODY);
+                widgets::put_text(&painter, left, name, font, ink, room - kept - 6.0);
+                let state = state.map(|s| git::state_text(lang, s));
+                value = [Some(name.to_owned()), state]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+                    .join(", ");
+            }
             Column::News => {
                 if let Some(event) = self.snapshot.latest(id) {
                     value = news_line(lang, self.snapshot, event);
@@ -952,13 +973,25 @@ impl Sheet<'_, '_> {
         ];
         let name = lang.tr_with("app.cell", &args);
         let response = widgets::area(ui, real.shrink(0.5), self.cell_id(id, column), &name);
-        let response = if column == Column::News && !value.is_empty() {
+        let long = matches!(column, Column::News | Column::Branch);
+        let response = if long && !value.is_empty() {
             response.on_hover_text(&value)
         } else {
             response
         };
         widgets::focus_ring(ui, &response, 5);
         self.arrows(ui, &response, column, at);
+        if column == Column::Branch
+            && !value.is_empty()
+            && self.project.github.to_connect().is_some()
+        {
+            // Posée après la cellule : elle prend le clic avant elle.
+            let right = pos2(real.right() - 4.0, real.center().y);
+            let id = self.base.with(("connect", id));
+            let title = [("title", &*task.title)];
+            let name = lang.tr_with("git.connect_for", &title);
+            git::connect_icon(ui, self.cx, slot, right, id, &name);
+        }
         if !response.clicked() {
             return;
         }
@@ -967,6 +1000,7 @@ impl Sheet<'_, '_> {
             Column::Owner => MenuKind::Owner(vec![id]),
             Column::Priority => MenuKind::Priority(vec![id]),
             Column::Due => MenuKind::Due(vec![id]),
+            Column::Branch => MenuKind::Branch(id),
             Column::Images => {
                 self.cx.push(Action::Open(slot, id));
                 self.cx.screen.only_shots = !self.snapshot.images(id).is_empty();

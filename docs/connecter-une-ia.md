@@ -82,9 +82,32 @@ Une consigne s'oublie, un *hook* non. Dans `.claude/settings.json` :
 - À la fin d'un tour, si une tâche en cours ne dit pas par où reprendre, l'IA est rappelée **une** fois.
 - En cas d'erreur, le *hook* laisse toujours Claude continuer ou s'arrêter.
 
+## Le plan partagé
+
+Une IA reste sur sa tâche : elle ne lit pas le plan du projet toute seule. Demandez-le-lui, avec vos mots
+(« lis d'abord le plan du projet dans TrackStorm ») ou avec le bouton **Copier pour une IA** de l'onglet
+**Plan**. Elle peut aussi l'écrire, si vous le demandez.
+
+## Les branches et GitHub
+
+Si l'IA travaille dans un dépôt Git, TrackStorm le trouve et donne à chaque tâche sa branche, nommée
+d'après elle : `smtp-42-lire-les-reponses`. L'IA la crée et y travaille ; TrackStorm, lui, ne touche jamais
+au dépôt. Pour indiquer un autre dépôt, ou n'en suivre aucun : **Dépôt Git**, dans le menu du projet.
+
+Pour voir où en est chaque branche, l'application passe par [GitHub CLI](https://cli.github.com), sur votre
+ordinateur. Installez-le, puis lancez une fois :
+
+```
+gh auth login
+```
+
+Il propose de passer par le navigateur ou de coller un token. Chaque personne le fait chez elle : rien de
+cette connexion n'entre dans le projet. Les branches d'un dépôt qui n'est pas sur `github.com` ont leur nom,
+mais pas leur état.
+
 ## Ce qu'une IA ne peut pas faire
 
 Répondre à une question, valider, renvoyer, rouvrir, confier une tâche, retirer un texte ou une capture,
-ou changer qui valide : ces gestes n'existent que dans l'application et dans `trackstorm-cli`. Une IA qui a un terminal
+changer qui valide ou le dépôt du projet : ces gestes n'existent que dans l'application et dans `trackstorm-cli`. Une IA qui a un terminal
 peut techniquement lancer `trackstorm-cli` : ses consignes le lui interdisent, et le journal garde le nom
 donné. Pour un vrai verrou, refusez cette commande dans les permissions du client.

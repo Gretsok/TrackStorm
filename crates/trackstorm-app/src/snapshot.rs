@@ -22,6 +22,8 @@ pub struct Snapshot {
     pub events: Vec<Arc<Event>>,
     by_task: HashMap<TaskId, Vec<usize>>,
     images: HashMap<TaskId, Vec<Shot>>,
+    /// Places des versions du plan, de la plus ancienne à la plus récente.
+    plans: Vec<usize>,
 }
 
 impl Snapshot {
@@ -31,6 +33,7 @@ impl Snapshot {
             events: Vec::new(),
             by_task: HashMap::new(),
             images: HashMap::new(),
+            plans: Vec::new(),
         };
         snapshot.extend(events);
         snapshot
@@ -39,6 +42,9 @@ impl Snapshot {
     pub fn extend(&mut self, events: impl IntoIterator<Item = Event>) {
         for event in events {
             let at = self.events.len();
+            if matches!(event.body, EventBody::PlanWritten { .. }) {
+                self.plans.push(at);
+            }
             if let Some(task) = event.task {
                 self.by_task.entry(task).or_default().push(at);
                 match &event.body {
@@ -100,6 +106,11 @@ impl Snapshot {
     /// Les captures d'une tâche, de la plus ancienne à la plus récente.
     pub fn images(&self, task: TaskId) -> &[Shot] {
         self.images.get(&task).map_or(&[], Vec::as_slice)
+    }
+
+    /// Ce que le plan a dit, du plus récent au plus ancien.
+    pub fn plans(&self) -> impl Iterator<Item = &Arc<Event>> {
+        self.plans.iter().rev().map(|at| &self.events[*at])
     }
 
     /// Le nom qu'on lit dans une cellule : celui de la personne, ou le libellé de la session.

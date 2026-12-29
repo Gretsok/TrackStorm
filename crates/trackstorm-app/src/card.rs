@@ -1,7 +1,7 @@
 //! La fiche d'une tâche, à droite : ce qu'elle est, ce qu'elle attend, ce qui s'y est passé.
 
 use crate::{
-    ask, feed,
+    ask, feed, git,
     icons::{Icon, phase_glyph, priority_bars},
     motion,
     said::{phase_key, priority_key, priority_level, tool_of},
@@ -434,6 +434,42 @@ fn properties(
     }
     if row.response.clicked() {
         menu = Some((MenuKind::Tags(task.id), row.rect));
+    }
+
+    if snapshot.project.repository().is_some() {
+        let name = snapshot.project.branch_of(task);
+        let state = project.github.state(name);
+        let value = if name.is_empty() {
+            cx.tr("app.nothing_f")
+        } else {
+            name
+        };
+        let state_text = state.map(|s| format!(", {}", git::state_text(cx.lang, s)));
+        let spoken = format!("{value}{}", state_text.unwrap_or_default());
+        let row = property(ui, cx, base, "column.branch", &spoken);
+        let right = pos2(row.rect.right() - 8.0, row.rect.center().y);
+        let connect = !name.is_empty() && project.github.to_connect().is_some();
+        let mut kept = git::paint_pull(&painter, p, right, state);
+        if connect {
+            kept = 24.0;
+        }
+        let left = pos2(row.rect.left() + 8.0, right.y);
+        let ink = if name.is_empty() {
+            p.soft
+        } else {
+            git::name_ink(p, task, state)
+        };
+        let room = right.x - left.x - kept - 8.0;
+        let font = theme::regular(BODY);
+        widgets::put_text(&painter, left, value, font, ink, room);
+        if connect {
+            let right = pos2(row.rect.right() - 2.0, right.y);
+            let name = cx.tr("git.connect");
+            git::connect_icon(ui, cx, slot, right, base.with("connect"), name);
+        }
+        if row.response.clicked() {
+            menu = Some((MenuKind::Branch(task.id), row.rect));
+        }
     }
     if let Some((kind, rect)) = menu {
         cx.open_menu(ui.ctx(), slot, kind, rect);

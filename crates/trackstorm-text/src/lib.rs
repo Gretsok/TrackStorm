@@ -94,6 +94,8 @@ fn text_field_key(field: TextField) -> &'static str {
         TextField::Comment => "field.comment",
         TextField::Message => "field.message",
         TextField::Caption => "field.caption",
+        TextField::Plan => "field.plan",
+        TextField::Branch => "field.branch",
     }
 }
 
@@ -113,6 +115,8 @@ fn field_key(field: Field) -> &'static str {
         Field::Criterion => "field.criterion",
         Field::Requires => "field.requires",
         Field::Related => "field.related",
+        Field::Repository => "field.repository",
+        Field::Branch => "field.branch",
     }
 }
 
@@ -217,6 +221,8 @@ impl Phrases<'_> {
             Refusal::Cycle(id) => with("refusal.cycle", &[("task", &self.project.task_ref(*id))]),
             Refusal::InvalidDate(date) => with("refusal.invalid_date", &[("date", date)]),
             Refusal::InvalidPrefix => self.tr("refusal.invalid_prefix"),
+            Refusal::InvalidRepository => self.tr("refusal.invalid_repository"),
+            Refusal::InvalidBranch => self.tr("refusal.invalid_branch"),
             Refusal::QuestionClosed(n) => self.tr_n("refusal.question_closed", *n),
             Refusal::AgentGone => self.tr("refusal.agent_gone"),
             Refusal::InvalidImage => self.tr("refusal.invalid_image"),
@@ -236,6 +242,15 @@ impl Phrases<'_> {
                 detail("field.name", name);
                 self.tr("event.project_created")
             }
+            // Le plan lui-même ne se lit pas ici : une IA qui parcourt le journal ne l'a pas demandé.
+            EventBody::PlanWritten { text, reason } => {
+                detail("field.reason", reason);
+                self.tr(if text.is_empty() {
+                    "event.plan_removed"
+                } else {
+                    "event.plan_written"
+                })
+            }
             EventBody::SessionRegistered { .. } => self.tr("event.session_registered"),
             EventBody::TaskCreated { title } => {
                 detail("field.title", title);
@@ -245,8 +260,10 @@ impl Phrases<'_> {
                 scope,
                 from,
                 reason,
+                branch,
             } => {
                 detail("field.scope", scope);
+                detail("field.branch", branch);
                 detail("field.reason", reason);
                 match from {
                     None => self.tr("event.claimed"),
@@ -452,6 +469,7 @@ mod tests {
                 scope: text(),
                 from: Some(lea.clone()),
                 reason: text(),
+                branch: "p-1".into(),
             },
             EventBody::Decision {
                 text: text(),
@@ -489,6 +507,14 @@ mod tests {
                 number: 3,
                 reason: text(),
             },
+            EventBody::PlanWritten {
+                text: "Le plan entier".into(),
+                reason: text(),
+            },
+            EventBody::PlanWritten {
+                text: String::new(),
+                reason: String::new(),
+            },
         ];
         let refusals = [
             Refusal::AlreadyClaimed {
@@ -505,6 +531,8 @@ mod tests {
             Refusal::AgentGone,
             Refusal::InvalidImage,
             Refusal::UnknownImage(3),
+            Refusal::InvalidRepository,
+            Refusal::InvalidBranch,
         ];
         for lang in Lang::ALL {
             let phrases = Phrases {
@@ -536,6 +564,10 @@ mod tests {
         let report = phrases.event(&events[4]);
         let capture = ("Capture 3".into(), "L'accueil (retirée)".into());
         assert_eq!(report.details[1], capture);
+        // Une IA lit le journal sans avoir demandé le plan : il n'y est pas.
+        let plan = phrases.event(&events[7]);
+        assert_eq!(plan.headline, "a écrit le plan du projet");
+        assert_eq!(plan.details, [("Motif".into(), "Texte".into())]);
         assert_eq!(
             phrases.refusal(&refusals[1]),
             "Pas encore possible : la question Q1 attend sa réponse ; la tâche n’a aucun point à vérifier."

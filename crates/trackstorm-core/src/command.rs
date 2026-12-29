@@ -55,6 +55,8 @@ pub struct TaskPatch {
     pub remove_requires: Vec<TaskId>,
     pub add_related: Vec<TaskId>,
     pub remove_related: Vec<TaskId>,
+    /// Vide : aucune à elle.
+    pub branch: Option<String>,
 }
 
 impl TaskPatch {
@@ -106,6 +108,17 @@ pub enum Command {
         policy: Option<ClosingPolicy>,
         reason: String,
     },
+    /// Remplace le plan partagé du projet. Vide : le retire.
+    WritePlan {
+        text: String,
+        /// L'événement où l'on a lu le plan. Exigé pour en remplacer un.
+        expected: Option<Seq>,
+        reason: String,
+    },
+    /// Dit quel est le dépôt Git du projet. Vide : il n'en a pas.
+    LinkRepository {
+        repository: String,
+    },
     CreateTasks(Vec<NewTask>),
     UpdateTask {
         task: TaskId,
@@ -119,6 +132,8 @@ pub enum Command {
         task: TaskId,
         scope: String,
         reason: String,
+        /// Vide : celle de la tâche, ou un nom choisi ici si le projet a un dépôt.
+        branch: String,
     },
     Join {
         task: TaskId,

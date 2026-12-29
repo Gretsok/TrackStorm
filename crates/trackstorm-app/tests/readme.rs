@@ -15,6 +15,7 @@ fn app(lang: Lang, theme: ThemeChoice, size: [f32; 2]) -> App {
         theme,
         size,
         scale: 2.0,
+        git: Some(Ok(())),
         ..Options::default()
     })
 }
@@ -52,6 +53,10 @@ fn images(lang: Lang) {
     let command = Modifiers::COMMAND;
     board.harness.key_press_modifiers(command, Key::Num2);
     save(&mut results, board, lang, "board");
+
+    let mut plan = light([1100.0, 720.0]);
+    plan.click(t("Vues du projet : Plan", "Project views: Plan"));
+    save(&mut results, plan, lang, "plan");
 }
 
 #[test]

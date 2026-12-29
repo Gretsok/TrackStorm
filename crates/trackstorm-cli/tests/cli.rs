@@ -125,6 +125,7 @@ fn smtp_42_is_followed_from_the_terminal() {
         task,
         scope: scope.into(),
         reason: String::new(),
+        branch: String::new(),
     };
     act(&mut store, &a, claim("Le stockage"));
     let ask = Command::Ask {
@@ -261,6 +262,58 @@ fn a_person_edits_and_a_refusal_changes_nothing() {
         &["remplacer un prérequis annulé", "P-2"],
     );
     contains(&desk.ok(&["reopen", "P-1", "En fait si"]), &["P-1 : "]);
+}
+
+#[test]
+fn a_person_reads_and_replaces_the_shared_plan() {
+    let desk = Desk::new();
+    desk.ok(&["new", "P", "--prefix", "P"]);
+    contains(&desk.ok(&["plan"]), &["pas encore de plan"]);
+    let file = desk.path("plan.md");
+    std::fs::write(&file, "# D'abord\n- [ ] La file").unwrap();
+    let write = ["plan", "--write", text(&file)];
+    contains(&desk.ok(&write), &["Plan enregistré"]);
+    contains(&desk.ok(&write), &["Rien à changer"]);
+    contains(&desk.ok(&["plan"]), &["# D'abord\n- [ ] La file", "Léa"]);
+    let typed = desk.try_with(&["plan", "--write", "-", "--reason", "Fini"], "La suite\n");
+    assert_eq!(typed.code, 0, "{}", typed.err);
+    contains(&desk.ok(&["plan"]), &["La suite"]);
+    // Le journal dit qui et pourquoi, pas le plan entier.
+    let log = desk.ok(&["log"]);
+    contains(&log, &["a écrit le plan du projet", "Fini"]);
+    assert!(!log.contains("La suite"), "{log}");
+    let removed = desk.try_with(&["plan", "--write", "-"], "");
+    contains(&removed.out, &["Plan retiré"]);
+    contains(
+        &desk.fails(2, &["plan", "--write", "absent.md"]),
+        &["Erreur"],
+    );
+}
+
+#[test]
+fn branches_are_shown_only_with_a_repository() {
+    let desk = Desk::new();
+    desk.ok(&["new", "P", "--prefix", "P"]);
+    desk.ok(&["add", "La file", "--criterion", "Vue"]);
+    let edited = desk.ok(&["edit", "P-1", "--branch", "file"]);
+    contains(&edited, &["Branche : ∅ → file"]);
+    let shown = desk.ok(&["show", "P-1"]);
+    let before_events = shown.split("Derniers événements").next().unwrap();
+    assert!(!before_events.contains("Branche"), "{shown}");
+    let bad = ["configure", "--repository", "C:\\travail"];
+    contains(&desk.fails(1, &bad), &["github.com/nom/projet"]);
+    let link = [
+        "configure",
+        "--repository",
+        "git@github.com:exemple/relais.git",
+    ];
+    let github = "Dépôt Git : https://github.com/exemple/relais";
+    contains(&desk.ok(&link), &[github]);
+    contains(&desk.ok(&["show", "P-1"]), &["Branche : file"]);
+    let bad = ["edit", "P-1", "--branch", "a b"];
+    contains(&desk.fails(1, &bad), &["sans espace"]);
+    let none = desk.ok(&["configure", "--repository", "none"]);
+    assert!(!none.contains("Dépôt"), "{none}");
 }
 
 #[test]

@@ -2,7 +2,7 @@
 
 use crate::view::View;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, path::PathBuf};
 use trackstorm_core::*;
 use trackstorm_i18n::Lang;
 use trackstorm_store::{EventFilter, ExecuteError, Executed, Location, Store, StoreError};
@@ -60,6 +60,8 @@ pub struct Desk<'a> {
     pub now: Millis,
     pub me: Option<SessionId>,
     pub user: &'a str,
+    /// Où chercher le dépôt Git du projet.
+    folders: Vec<PathBuf>,
     members: &'a mut BTreeMap<SessionId, Seq>,
 }
 
@@ -209,6 +211,7 @@ impl Projects {
         session: Option<&str>,
         work: impl FnOnce(&mut Desk) -> Reply,
     ) -> Reply {
+        let alone = self.served.len() == 1;
         let served = &mut self.served[index];
         let store = match &mut served.store {
             Ok(store) => store,
@@ -232,7 +235,17 @@ impl Projects {
             None if served.members.len() == 1 => served.members.keys().next().copied(),
             None => None,
         };
+        // Le dossier du fichier d'abord. Celui où travaille l'IA ne dit rien s'il y a plusieurs
+        // projets.
+        let file = match &served.location {
+            Location::Sqlite(file) => std::path::absolute(file)
+                .ok()
+                .and_then(|file| Some(file.parent()?.to_owned())),
+            Location::Postgres { .. } => None,
+        };
+        let here = std::env::current_dir().ok().filter(|_| alone);
         let mut desk = Desk {
+            folders: file.into_iter().chain(here).collect(),
             store,
             now,
             me,
@@ -322,7 +335,7 @@ fn refusal_failure(project: &Project, refusal: &Refusal) -> Failure {
         Refusal::NotReady(_) => ("NOT_READY", ""),
         Refusal::RevisionConflict { .. } | Refusal::RevisionRequired { .. } => (
             "REVISION_CONFLICT",
-            "task_get gives the text and its revision.",
+            "task_get gives the text and its revision, plan_read for the plan.",
         ),
         Refusal::TooLong { .. } => ("TOO_LONG", ""),
         Refusal::ReasonRequired
@@ -332,6 +345,8 @@ fn refusal_failure(project: &Project, refusal: &Refusal) -> Failure {
         | Refusal::Cycle(_)
         | Refusal::InvalidDate(_)
         | Refusal::InvalidPrefix
+        | Refusal::InvalidRepository
+        | Refusal::InvalidBranch
         | Refusal::WrongStatus(_)
         | Refusal::AgentGone
         | Refusal::QuestionClosed(_) => ("INVALID_REQUEST", ""),
@@ -373,6 +388,18 @@ impl Desk<'_> {
         self.members.entry(id).or_insert(last_seq);
         self.me = Some(id);
         self.store.touch_sessions(&[id], true).map_err(unavailable)
+    }
+
+    /// Dit quel est le dépôt Git du projet, si personne ne l'a fait et qu'on le trouve. Ce n'est
+    /// qu'une aide : un échec ne gêne pas.
+    pub fn find_repository(&mut self) {
+        if self.project().repository.is_some() {
+            return;
+        }
+        let mut folders = self.folders.iter();
+        if let Some(repository) = folders.find_map(|f| trackstorm_git::repository_of(f)) {
+            let _ = self.act(&Command::LinkRepository { repository });
+        }
     }
 
     pub fn execute(&mut self, actor: &Actor, command: &Command) -> Reply<Executed> {

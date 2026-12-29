@@ -214,6 +214,7 @@ fn a_task_is_given_to_an_agent_who_then_starts_it() {
             task,
             scope: scope.clone(),
             reason,
+            branch: String::new(),
         },
     );
     assert_eq!(w.status(task), Status::InProgress);

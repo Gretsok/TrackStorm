@@ -165,6 +165,8 @@ pub struct Update {
     pub due: Option<String>,
     /// A task, or "" for none.
     pub parent: Option<String>,
+    /// Git branch where the task is really done, if it is not the one shown.
+    pub branch: Option<String>,
     #[serde(default)]
     pub add_tags: Vec<String>,
     #[serde(default)]
@@ -210,6 +212,10 @@ pub struct Claim {
     /// Needed to take over from a session that is there but silent.
     #[serde(default)]
     pub reason: String,
+    /// Git branch where you do it, if one is already chosen. Default: the one of the task, or a
+    /// name made for it.
+    #[serde(default)]
+    pub branch: String,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -300,6 +306,30 @@ pub struct Release {
     /// What is left, and what to do first. Needed from the owner of a started task.
     #[serde(default)]
     pub resume_point: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReadPlan {
+    /// Prefix or name of the project. Only needed if several are served.
+    pub project: Option<String>,
+    pub session: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WritePlan {
+    /// Prefix or name of the project. Only needed if several are served.
+    pub project: Option<String>,
+    pub session: String,
+    /// The whole plan, in Markdown: headings, lists, tasks by their number. It replaces the
+    /// previous one.
+    pub text: String,
+    /// The revision you read in plan_read. Needed to replace a plan.
+    pub revision: Option<i64>,
+    /// What changes, and why. Needed to replace a plan.
+    #[serde(default)]
+    pub reason: String,
 }
 
 #[derive(Deserialize, JsonSchema)]

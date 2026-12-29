@@ -1,0 +1,18 @@
+[package]
+name = "trackstorm-git"
+description = "Trouve le dépôt Git d'un dossier et demande à GitHub où en sont ses branches"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json.workspace = true
+trackstorm-core.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

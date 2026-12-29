@@ -141,6 +141,15 @@ enum CliCommand {
     Reopen { task: String, reason: String },
     /// Print the text that makes an AI resume a task
     Prompt { task: String },
+    /// Show the shared plan of the project, or replace it
+    Plan {
+        /// Replace it with this text file ("-" reads the standard input); an empty one removes it.
+        /// Earlier versions stay in the journal
+        #[arg(long, value_name = "FILE")]
+        write: Option<PathBuf>,
+        #[arg(long, default_value = "")]
+        reason: String,
+    },
     /// Change the project
     Configure {
         #[arg(long)]
@@ -150,6 +159,10 @@ enum CliCommand {
         /// Who validates tasks
         #[arg(long, value_enum)]
         validation: Option<Validation>,
+        /// Address of its Git repository, a simple name if it is on no server, or "none". With
+        /// one, each task that starts has its branch
+        #[arg(long)]
+        repository: Option<String>,
     },
     /// Remove a text (such as a password) from the whole project. It is asked for, not given as an
     /// argument, so that it does not stay in your shell history
@@ -234,6 +247,9 @@ struct EditArgs {
     /// A task, or "none"
     #[arg(long)]
     parent: Option<String>,
+    /// Git branch where the task is done, or "none"
+    #[arg(long)]
+    branch: Option<String>,
     /// Who validates this task; "project" follows the project
     #[arg(long, value_enum)]
     validation: Option<TaskValidation>,
@@ -347,6 +363,11 @@ fn store_error_text(lang: Lang, error: &StoreError) -> String {
         error => return error.to_string(),
     };
     lang.tr(key).to_owned()
+}
+
+/// « none » retire la valeur.
+fn or_none(text: String) -> String {
+    if text == "none" { String::new() } else { text }
 }
 
 impl Session<'_, '_> {
@@ -551,6 +572,7 @@ impl Session<'_, '_> {
                 name,
                 goal,
                 validation,
+                repository,
             } => {
                 let policy = validation.map(|v| match v {
                     Validation::MainTasks => ClosingPolicy::MainTasks,
@@ -558,6 +580,10 @@ impl Session<'_, '_> {
                     Validation::Agent => ClosingPolicy::Agent,
                 });
                 let mut store = self.open()?;
+                if let Some(repository) = repository {
+                    let repository = or_none(repository);
+                    self.execute(&mut store, &Command::LinkRepository { repository })?;
+                }
                 let command = Command::ChangeProject {
                     name,
                     goal,
@@ -567,6 +593,7 @@ impl Session<'_, '_> {
                 self.execute(&mut store, &command)?;
                 self.view(|view| view.project())
             }
+            CliCommand::Plan { write, reason } => self.plan(write, reason),
             CliCommand::Redact { reason } => self.redact(&reason),
             CliCommand::Erase => {
                 let mut store = self.open()?;
@@ -690,7 +717,8 @@ impl Session<'_, '_> {
         };
         let patch = TaskPatch {
             title: args.title,
-            group: args.group.map(|g| if none(&g) { String::new() } else { g }),
+            group: args.group.map(or_none),
+            branch: args.branch.map(or_none),
             description: args.description,
             priority: args.priority.map(|p| self.priority(&p)).transpose()?,
             due: args.due.map(|due| Some(due).filter(|d| !none(d))),
@@ -720,6 +748,37 @@ impl Session<'_, '_> {
             return Ok(());
         }
         self.view(|view| view.task(id, &done.events))
+    }
+
+    fn plan(&mut self, write: Option<PathBuf>, reason: String) -> Result {
+        let Some(path) = write else {
+            return self.view(|view| view.plan());
+        };
+        let mut bytes = Vec::new();
+        let read = if path.as_os_str() == "-" {
+            self.terminal.input.read_to_end(&mut bytes).map(drop)
+        } else {
+            std::fs::read(&path).map(|read| bytes = read)
+        };
+        let text = read.and_then(|()| {
+            let not_text = |_| std::io::ErrorKind::InvalidData.into();
+            String::from_utf8(bytes).map_err(not_text)
+        });
+        let text = text.map_err(|e| self.usage("cli.failed", &[("error", &e.to_string())]))?;
+        let mut store = self.open()?;
+        let command = Command::WritePlan {
+            text,
+            expected: store.project().plan.as_ref().map(|p| p.seq),
+            reason,
+        };
+        let done = self.execute(&mut store, &command)?;
+        let key = match (done.events.is_empty(), &store.project().plan) {
+            (true, _) => "cli.nothing_changed",
+            (false, Some(_)) => "cli.plan_written",
+            (false, None) => "cli.plan_removed",
+        };
+        self.say(self.lang.tr(key));
+        Ok(())
     }
 
     fn answer(&mut self, question: &str, text: String) -> Result {

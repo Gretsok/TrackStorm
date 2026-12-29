@@ -7,7 +7,7 @@ use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
 };
-use trackstorm_core::{Author, Event, Millis, Phase, Priority, Seq, Task, TaskId, fold};
+use trackstorm_core::{Author, Event, Millis, Phase, Priority, Project, Seq, Task, TaskId, fold};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -16,6 +16,7 @@ pub enum Tab {
     Sheet,
     Board,
     Feed,
+    Plan,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -34,6 +35,8 @@ pub enum Column {
     Title,
     Phase,
     Owner,
+    /// Seulement si le projet a un dépôt Git.
+    Branch,
     News,
     Priority,
     Progress,
@@ -44,9 +47,10 @@ pub enum Column {
 
 impl Column {
     /// Sans le nom, toujours montré.
-    pub const OPTIONAL: [Self; 8] = [
+    pub const OPTIONAL: [Self; 9] = [
         Self::Phase,
         Self::Owner,
+        Self::Branch,
         Self::News,
         Self::Priority,
         Self::Progress,
@@ -54,6 +58,13 @@ impl Column {
         Self::Due,
         Self::Reference,
     ];
+
+    /// Celles qui ont un sens pour ce projet.
+    pub fn of(project: &Project) -> impl Iterator<Item = Self> {
+        let git = project.repository().is_some();
+        let all = Self::OPTIONAL.into_iter();
+        all.filter(move |column| git || *column != Self::Branch)
+    }
 }
 
 /// Une échéance, comparée à aujourd'hui.
@@ -283,6 +294,7 @@ impl<'a> Sieve<'a> {
         has(&task.title)
             || has(&project.task_ref(task.id))
             || known(project.group_of(task))
+            || project.repository().is_some() && has(project.branch_of(task))
             || task.tags.iter().any(|t| has(t))
             || has(&task.description)
             || task
@@ -415,6 +427,7 @@ fn sort(snapshot: &Snapshot, by: Option<(Column, bool)>, now: Millis, tasks: &mu
                 &t.last_owner()
                     .map_or(String::new(), |w| snapshot.short_name(w)),
             ),
+            Column::Branch => text(project.branch_of(t)),
             Column::News => number(snapshot.latest(t.id).map_or(t.updated_at, |e: &Event| e.at)),
             Column::Priority => number(t.priority as i64),
             Column::Progress => match t.progress() {
@@ -582,6 +595,7 @@ mod tests {
                 task,
                 scope,
                 reason,
+                branch: String::new(),
             },
         );
         f

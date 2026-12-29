@@ -17,6 +17,7 @@ format = 2
 
 [workspace.dependencies]
 trackstorm-core = { path = "crates/trackstorm-core" }
+trackstorm-git = { path = "crates/trackstorm-git" }
 trackstorm-i18n = { path = "crates/trackstorm-i18n" }
 trackstorm-image = { path = "crates/trackstorm-image" }
 trackstorm-sound = { path = "crates/trackstorm-sound" }
