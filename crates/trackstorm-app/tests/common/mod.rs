@@ -149,6 +149,7 @@ impl App {
             },
             user: "Ana".into(),
             server: Some("trackstorm-mcp".into()),
+            version: "0.1.0",
         };
         let theme = match options.theme {
             ThemeChoice::Dark => egui::Theme::Dark,

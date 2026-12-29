@@ -6,14 +6,13 @@ Every change that matters to TrackStorm users, newest first. The format follows
 
 ## [Unreleased]
 
-### Changed
+## [0.1.1] - 2026-12-29
+
+### Fixed
 
 - **AIs tell their work while they do it.** They often waited until the end to say everything at once.
   TrackStorm now asks them, when they take a task, for news at the end of each step, and for each
   criterion as soon as it is verified.
-
-### Fixed
-
 - An agent that adds a detail after submitting its work is still shown as its owner, not as a mere
   contributor.
 - An agent can add a criterion without having to justify itself. Its request used to be refused the first
@@ -45,5 +44,6 @@ Every change that matters to TrackStorm users, newest first. The format follows
   history.
 - **A command line** for the same gestures, and for copies and restores of a project.
 
-[Unreleased]: https://github.com/Gretsok/TrackStorm/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Gretsok/TrackStorm/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/Gretsok/TrackStorm/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Gretsok/TrackStorm/releases/tag/v0.1.0

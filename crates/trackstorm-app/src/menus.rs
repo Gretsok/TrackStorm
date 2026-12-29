@@ -1162,6 +1162,6 @@ fn settings(ui: &mut Ui, cx: &mut Cx<'_>, base: Id) {
             cx.push(Action::Listen(sound));
         }
     }
-    let version = cx.tr_with("app.version", &[("n", env!("CARGO_PKG_VERSION"))]);
+    let version = cx.tr_with("app.version", &[("n", cx.version)]);
     note(ui, cx, &version);
 }
