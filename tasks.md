@@ -145,6 +145,10 @@ finalité ont leur réponse à l'écran.
 - [x] Notes de version dans les deux langues, `cargo xtask` pour les contrôler
 - [x] Dépôt GitHub, branches protégées
 - [x] Version 0.1.0 téléchargée et lancée depuis GitHub (Windows ; macOS et Linux jamais essayés à la main)
+- [x] Lanceur et mises à jour proposées dans la fenêtre (`docs/lanceur.md`)
+- [x] Mise à jour jouée en vrai sous Windows, contre un serveur local qui imite GitHub : application, puis lanceur
+- [ ] Clé de signature des versions, avant de publier le premier lanceur (CONTRIBUTING, « Signature des versions »)
+- [ ] Une mise à jour téléchargée depuis GitHub, sur chaque système : possible une fois le lanceur publié
 - [ ] Versions signées (Windows, macOS)
 
 ## 9 · Plan et branches
@@ -191,4 +195,4 @@ la branche s'affiche, pas son état).
 | Phrases communes | `trackstorm-text` | Une même chose se dit pareil au terminal, à l'IA et dans l'application | Décidé |
 | Plan partagé | Un seul texte par projet, lu sur demande | Demande du mainteneur, 29 décembre 2026 | Décidé |
 | Connexion à GitHub | GitHub CLI, sur chaque poste | TrackStorm n'a aucun token à garder | Décidé |
-| Lanceur de versions | Pas repris | Utile seulement avec des équipes figées | Décidé |
+| Lanceur de versions | Repris, sans figer un projet sur une version | Les mises à jour se proposent dans la fenêtre ; TrackStorm ouvre plusieurs projets à la fois | Décidé |

@@ -1,5 +1,5 @@
 //! Les rares fenêtres posées par-dessus : relier une IA, un dépôt ou GitHub, renommer un projet,
-//! dire un plantage.
+//! dire un plantage, gérer les versions.
 
 use crate::{
     ask::copy_box,
@@ -9,6 +9,7 @@ use crate::{
     settings::SavedLocation,
     state::{Action, Cx, Dialog, ProjectState},
     theme::{self, BODY, SMALL},
+    versions_view,
     widgets::{self, Button, Field, Look},
     worker::Slot,
 };
@@ -22,6 +23,7 @@ enum Content<'a> {
     Repository(&'a ProjectState),
     GitHub(&'a ProjectState),
     Crash(Crash),
+    Versions,
 }
 
 fn project(projects: &[ProjectState], slot: Slot) -> Option<&ProjectState> {
@@ -38,6 +40,7 @@ pub fn show(ui: &Ui, cx: &mut Cx<'_>, projects: &[ProjectState], screen: Rect) {
         Dialog::Repository(slot) => project(projects, slot).map(Content::Repository),
         Dialog::ConnectGitHub(slot) => project(projects, slot).map(Content::GitHub),
         Dialog::Crash => cx.screen.crash.clone().map(Content::Crash),
+        Dialog::Versions => Some(Content::Versions),
     };
     let Some(content) = content else {
         cx.screen.dialog = None;
@@ -90,6 +93,7 @@ pub fn show(ui: &Ui, cx: &mut Cx<'_>, projects: &[ProjectState], screen: Rect) {
                         }
                         Content::GitHub(project) => git::connection(ui, cx, project, &mut close),
                         Content::Crash(found) => crash::show(ui, cx, found, &mut close),
+                        Content::Versions => versions_view::show(ui, cx, screen, &mut close),
                     }
                 });
             });
@@ -104,7 +108,8 @@ pub fn show(ui: &Ui, cx: &mut Cx<'_>, projects: &[ProjectState], screen: Rect) {
     }
 }
 
-/// Le programme que les IA lancent, livré à côté de l'application.
+/// Le programme que les IA lancent, livré à côté de l'application. Celui du lanceur, s'il y en a
+/// un, passe devant (`Cx::server`).
 fn server_path() -> String {
     let name = format!("trackstorm-mcp{}", std::env::consts::EXE_SUFFIX);
     let here = std::env::current_exe().ok();

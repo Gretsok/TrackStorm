@@ -56,6 +56,37 @@ fn a_newer_format_is_refused_even_while_open() {
     ));
 }
 
+/// Le lanceur choisit d'après lui la version à démarrer, avant que personne n'ouvre le projet.
+#[test]
+fn the_format_is_read_whatever_it_is_and_nothing_else_changes() {
+    let place = sqlite();
+    drop(create(&place));
+    assert_eq!(
+        Store::read_format(&place.location).unwrap(),
+        trackstorm_store::FORMAT
+    );
+    tamper(&place, "UPDATE schema_version SET version = 99");
+    let before = std::fs::read(&place.url).unwrap();
+    assert_eq!(Store::read_format(&place.location).unwrap(), 99);
+    assert_eq!(std::fs::read(&place.url).unwrap(), before);
+
+    let old = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/data/format-1.trackstorm"
+    );
+    assert_eq!(
+        Store::read_format(&Location::Sqlite(old.into())).unwrap(),
+        1
+    );
+
+    let place = sqlite();
+    std::fs::write(&place.url, "Mes notes").unwrap();
+    assert!(Store::read_format(&place.location).is_err());
+    std::fs::remove_file(&place.url).unwrap();
+    assert!(Store::read_format(&place.location).is_err());
+    assert!(!std::path::Path::new(&place.url).exists());
+}
+
 #[test]
 fn hostile_schemas_and_contents_are_refused() {
     for sql in [

@@ -29,6 +29,9 @@ Then, in the MCP configuration of your client (`.mcp.json` at the root of the re
 
 In the app, **Connect an AI** gives you a ready-made line instead.
 
+- Use the **launcher's** `trackstorm-mcp`, the one in the folder you downloaded: it always starts the right
+  version, and its address doesn't change when TrackStorm updates. An AI that is already connected moves to
+  the new version in its next session.
 - Several projects: add their files to `args`. The AI only sees those.
 - Team database: `postgres://user@server/database`. Put the password in the `TRACKSTORM_PGPASSWORD`
   variable, never in a versioned file.

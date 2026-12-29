@@ -1,8 +1,13 @@
 name: Publication
 
-# Une fusion dans main publie la version de Cargo.toml si son tag `v…` n'existe pas encore : une
-# archive par système, avec les sommes SHA-256 et les notes tirées des journaux. À la main (onglet
-# Actions), « à blanc » compile et empaquette sans publier. Voir CONTRIBUTING.md.
+# Une fusion dans main publie ce qui est nouveau des deux paquets du dépôt (voir
+# docs/lanceur.md), si leur tag n'existe pas encore :
+# - l'application, version de Cargo.toml, tag `v…` : ce que le lanceur installe, avec son
+#   `version.toml` dans les archives et à côté ; jamais marquée « Latest » ;
+# - le lanceur, version de crates/trackstorm-launcher/Cargo.toml, tag `launcher-v…` : ce que
+#   l'on télécharge, marqué « Latest ».
+# Chacune a ses sommes SHA-256 et ses notes tirées de ses journaux. À la main (onglet Actions),
+# « à blanc » compile et empaquette les deux sans publier.
 on:
   push:
     branches: [main]
@@ -31,9 +36,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
-      version: ${{ steps.plan.outputs.version }}
-      prerelease: ${{ steps.plan.outputs.prerelease }}
-      publish: ${{ steps.plan.outputs.publish }}
+      app_version: ${{ steps.plan.outputs.app_version }}
+      app_publish: ${{ steps.plan.outputs.app_publish }}
+      app_prerelease: ${{ steps.plan.outputs.app_prerelease }}
+      launcher_version: ${{ steps.plan.outputs.launcher_version }}
+      launcher_publish: ${{ steps.plan.outputs.launcher_publish }}
+      launcher_prerelease: ${{ steps.plan.outputs.launcher_prerelease }}
       build: ${{ steps.plan.outputs.build }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,7 +49,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Version à publier
+      - name: Versions à publier
         id: plan
         env:
           DRY_RUN: ${{ inputs.dry_run == true }}
@@ -49,39 +57,63 @@ jobs:
         run: |
           set -euo pipefail
           cargo xtask check
-          version=$(cargo xtask version)
-          publish=false
-          build=false
+          mkdir notes
+          dry=false
           # À blanc, ou lancé depuis une autre branche que main : rien n'est publié.
-          if [ "$DRY_RUN" = true ] || [ "$REF" != refs/heads/main ]; then
-            build=true
-          elif ! git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
-            # Une version nouvelle doit être prête : notes dans les deux langues, format à jour.
-            cargo xtask check --release
-            publish=true
-            build=true
+          if [ "$DRY_RUN" = true ] || [ "$REF" != refs/heads/main ]; then dry=true; fi
+          build=$dry
+          for package in app launcher; do
+            version=$(cargo xtask version "$package")
+            prefix=v
+            if [ "$package" = launcher ]; then prefix=launcher-v; fi
+            publish=false
+            if [ "$dry" = false ] && ! git rev-parse -q --verify "refs/tags/$prefix$version" >/dev/null; then
+              # Une version nouvelle doit être prête : notes dans les deux langues, format à jour.
+              cargo xtask check "$package" --release
+              publish=true
+              build=true
+            fi
+            prerelease=false
+            case "$version" in *-*) prerelease=true ;; esac
+            {
+              echo "${package}_version=$version"
+              echo "${package}_publish=$publish"
+              echo "${package}_prerelease=$prerelease"
+            } >> "$GITHUB_OUTPUT"
+            # À blanc, une version sans notes encore n'empêche pas d'empaqueter.
+            if cargo xtask notes "$package" > "notes/$package.md"; then
+              { echo "## $package $version (publiée : $publish)"; echo; cat "notes/$package.md"; } >> "$GITHUB_STEP_SUMMARY"
+            else
+              rm "notes/$package.md"
+              echo "## $package $version : pas encore de notes" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          if [ "$build" = false ]; then
+            echo "Les deux tags existent déjà : rien à publier." >> "$GITHUB_STEP_SUMMARY"
           fi
-          prerelease=false
-          case "$version" in *-*) prerelease=true ;; esac
-          {
-            echo "version=$version"
-            echo "prerelease=$prerelease"
-            echo "publish=$publish"
-            echo "build=$build"
-          } >> "$GITHUB_OUTPUT"
-          # À blanc, une version sans notes encore n'empêche pas d'empaqueter.
-          if cargo xtask notes > notes.md; then
-            { echo "## TrackStorm $version (publiée : $publish)"; echo; cat notes.md; } >> "$GITHUB_STEP_SUMMARY"
-          else
-            rm notes.md
-            echo "## TrackStorm $version : pas encore de notes" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          # Joint à chaque archive de l'application : ce que le lanceur lit avant de l'installer.
+          cargo xtask manifest > version.toml
+          cat version.toml
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: notes
-          path: notes.md
+          path: notes/
           if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: manifest
+          path: version.toml
+          if-no-files-found: error
+
+      # La clé publique que contiennent les binaires : `publish` ne lit pas le dépôt.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-key
+          path: crates/trackstorm-versions/release-key.pem
+          if-no-files-found: error
 
   build:
     name: Compiler (${{ matrix.target }})
@@ -105,12 +137,16 @@ jobs:
       run:
         shell: bash
     env:
-      VERSION: ${{ needs.plan.outputs.version }}
+      LAUNCHER_VERSION: ${{ needs.plan.outputs.launcher_version }}
       TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: manifest
 
       - name: Paquets système pour eframe (Linux)
         if: runner.os == 'Linux'
@@ -123,21 +159,60 @@ jobs:
         env:
           # La plus ancienne version de macOS annoncée dans le paquet.
           MACOSX_DEPLOYMENT_TARGET: "11.0"
-        run: cargo build --release --locked -p trackstorm-app -p trackstorm-cli -p trackstorm-mcp
+        run: >-
+          cargo build --release --locked -p trackstorm-app -p trackstorm-cli -p trackstorm-mcp
+          -p trackstorm-launcher
 
       - name: Empaqueter
         run: |
           set -euo pipefail
           exe=
           if [ "$RUNNER_OS" = Windows ]; then exe=.exe; fi
-          mkdir -p dist TrackStorm/licenses
-          cp README.md README.fr.md CHANGELOG.md CHANGELOG.fr.md LICENSE TrackStorm/
+          # Un Windows neuf n'a pas ce fichier de Microsoft (voir .cargo/config.toml).
+          if [ "$RUNNER_OS" = Windows ] && grep -qai 'vcruntime140' target/release/trackstorm*.exe; then
+            echo "::error::Un exécutable réclame VCRUNTIME140.dll"
+            exit 1
+          fi
+          # Le même dossier de tête pour les deux familles : le lanceur l'attend.
+          pack() {
+            local name=$1
+            case "$RUNNER_OS" in
+              Windows) 7z a -tzip "dist/$name.zip" TrackStorm ;;
+              Linux) tar -czf "dist/$name.tar.gz" TrackStorm ;;
+              macOS) ditto -c -k --keepParent TrackStorm "dist/$name.zip" ;;
+            esac
+            rm -rf TrackStorm
+          }
+          mkdir -p dist
+
+          # L'application, telle que le lanceur l'installe : les trois outils côte à côte (« Connecter
+          # une IA » y cherche trackstorm-mcp) et le manifeste. Sans paquet .app sous macOS : c'est le
+          # lanceur qui s'ouvre d'un double clic.
+          mkdir -p TrackStorm/licenses
+          cp version.toml README.md README.fr.md CHANGELOG.md CHANGELOG.fr.md LICENSE TrackStorm/
           cp crates/trackstorm-app/assets/fonts/OFL-*.txt TrackStorm/licenses/
-          # Les trois outils restent côte à côte : « Connecter une IA » cherche trackstorm-mcp à côté
-          # de l'application.
+          for bin in trackstorm trackstorm-cli trackstorm-mcp; do
+            cp "target/release/$bin$exe" TrackStorm/
+          done
+          if [ "$RUNNER_OS" = macOS ]; then
+            codesign --force --sign - TrackStorm/trackstorm TrackStorm/trackstorm-cli TrackStorm/trackstorm-mcp
+          fi
+          # Ce qui sera téléchargé démarre au moins sur la machine qui l'a compilé.
+          "TrackStorm/trackstorm-cli$exe" --version
+          "TrackStorm/trackstorm-mcp$exe" --version
+          pack "TrackStorm-$TARGET"
+
+          # Le lanceur : il prend le nom de l'outil qu'il démarre. trackstorm (sans console sous
+          # Windows) ouvre l'application ; trackstorm-cli et trackstorm-mcp sont des copies de
+          # trackstorm-launcher, qui gère aussi les versions.
+          mkdir TrackStorm
+          cp README.md README.fr.md LICENSE TrackStorm/
+          cp crates/trackstorm-launcher/CHANGELOG.md TrackStorm/CHANGELOG-launcher.md
+          cp crates/trackstorm-launcher/CHANGELOG.fr.md TrackStorm/CHANGELOG-launcher.fr.md
           dir=TrackStorm
           if [ "$RUNNER_OS" = macOS ]; then
-            # Une application à glisser dans Applications, avec les autres outils à l'intérieur.
+            # Une application à glisser dans Applications ; les autres outils sont à côté de
+            # l'exécutable, là où la mise à jour du lanceur les cherche.
             app=TrackStorm/TrackStorm.app
             dir="$app/Contents/MacOS"
             mkdir -p "$dir" "$app/Contents/Resources" icon.iconset
@@ -148,7 +223,7 @@ jobs:
               sips -z $double $double "$icon" --out "icon.iconset/icon_${side}x${side}@2x.png"
             done
             iconutil --convert icns --output "$app/Contents/Resources/icon.icns" icon.iconset
-            short=${VERSION%%-*}
+            short=${LAUNCHER_VERSION%%-*}
             cat > "$app/Contents/Info.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -169,26 +244,20 @@ jobs:
           PLIST
             plutil -lint "$app/Contents/Info.plist"
           fi
-          for bin in trackstorm trackstorm-cli trackstorm-mcp; do
-            cp "target/release/$bin$exe" "$dir/"
+          cp "target/release/trackstorm-launcher-gui$exe" "$dir/trackstorm$exe"
+          for bin in trackstorm-launcher trackstorm-cli trackstorm-mcp; do
+            cp "target/release/trackstorm-launcher$exe" "$dir/$bin$exe"
           done
-          # Ce qui sera téléchargé démarre au moins sur la machine qui l'a compilé.
+          if [ "$RUNNER_OS" = macOS ]; then
+            # Signature ad hoc : sans elle, macOS dit l'application « endommagée ».
+            codesign --force --deep --sign - "$app"
+          fi
+          # Un vrai démarrage : le lanceur installe l'archive faite plus haut, puis cède la place.
+          export TRACKSTORM_HOME=$RUNNER_TEMP/essai
+          "$dir/trackstorm-launcher$exe" install-file --unverified dist/TrackStorm-"$TARGET".*
           "$dir/trackstorm-cli$exe" --version
           "$dir/trackstorm-mcp$exe" --version
-          # Un Windows neuf n'a pas ce fichier de Microsoft (voir .cargo/config.toml).
-          if [ "$RUNNER_OS" = Windows ] && grep -qai 'vcruntime140' "$dir"/*.exe; then
-            echo "::error::Un exécutable réclame VCRUNTIME140.dll"
-            exit 1
-          fi
-          case "$RUNNER_OS" in
-            Windows) 7z a -tzip "dist/TrackStorm-$TARGET.zip" TrackStorm ;;
-            Linux) tar -czf "dist/TrackStorm-$TARGET.tar.gz" TrackStorm ;;
-            macOS)
-              # Signature ad hoc : sans elle, macOS dit l'application « endommagée ».
-              codesign --force --deep --sign - "$app"
-              ditto -c -k --keepParent TrackStorm "dist/TrackStorm-$TARGET.zip"
-              ;;
-          esac
+          pack "TrackStorm-Launcher-$TARGET"
           ls -l dist
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -200,11 +269,12 @@ jobs:
   publish:
     name: Publier
     needs: [plan, build]
-    if: needs.plan.outputs.publish == 'true'
+    if: needs.plan.outputs.app_publish == 'true' || needs.plan.outputs.launcher_publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
+    # Seul ce travail, sur les branches que l'environnement autorise, lit la clé de signature.
     environment: publication
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -216,22 +286,88 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: notes
+          path: notes
 
-      - name: Créer le tag et la version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-key
+          path: key
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: manifest
+          path: manifest
+
+      - name: Créer les tags et les versions
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          VERSION: ${{ needs.plan.outputs.version }}
-          PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+          SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          APP_VERSION: ${{ needs.plan.outputs.app_version }}
+          APP_PUBLISH: ${{ needs.plan.outputs.app_publish }}
+          APP_PRERELEASE: ${{ needs.plan.outputs.app_prerelease }}
+          LAUNCHER_VERSION: ${{ needs.plan.outputs.launcher_version }}
+          LAUNCHER_PUBLISH: ${{ needs.plan.outputs.launcher_publish }}
+          LAUNCHER_PRERELEASE: ${{ needs.plan.outputs.launcher_prerelease }}
         run: |
           set -euo pipefail
-          flags=(--latest)
-          if [ "$PRERELEASE" = true ]; then flags=(--prerelease --latest=false); fi
-          cd dist
-          sha256sum -- * > ../SHA256SUMS
-          mv ../SHA256SUMS .
-          gh release create "v$VERSION" ./* \
-            --target "$GITHUB_SHA" \
-            --title "TrackStorm $VERSION" \
-            --notes-file ../notes.md \
-            "${flags[@]}"
+          # Signer dès que les binaires l'exigent (voir CONTRIBUTING.md, « Signature des versions »).
+          public_key=$PWD/key/release-key.pem
+          private_key=$RUNNER_TEMP/release-key
+          signed=false
+          if grep -q -- '-----BEGIN' "$public_key"; then signed=true; fi
+          if [ "$signed" = true ]; then
+            if [ -z "$SIGNING_KEY" ]; then
+              echo "::error::Clé publique présente, mais secret RELEASE_SIGNING_KEY absent de l'environnement « publication »."
+              exit 1
+            fi
+            trap 'rm -f "$private_key"' EXIT
+            (umask 077 && printf '%s\n' "$SIGNING_KEY" > "$private_key")
+          else
+            echo "::warning::Versions publiées sans signature : aucune clé dans release-key.pem."
+          fi
+          unset SIGNING_KEY
+          # SHA256SUMS et, s'il y a une clé, SHA256SUMS.sig : le tag, puis la signature. Le format
+          # est celui de crates/trackstorm-versions/src/signature.rs. La vérification qui suit
+          # arrête tout si la clé privée n'est pas celle que les binaires attendent.
+          sums() {
+            local tag=$1 message=$RUNNER_TEMP/message signature=$RUNNER_TEMP/signature
+            sha256sum -- * > "$RUNNER_TEMP/sums"
+            mv "$RUNNER_TEMP/sums" SHA256SUMS
+            if [ "$signed" = false ]; then return; fi
+            { printf 'TrackStorm release %s\n' "$tag"; cat SHA256SUMS; } > "$message"
+            openssl pkeyutl -sign -rawin -inkey "$private_key" -in "$message" -out "$signature"
+            openssl pkeyutl -verify -rawin -pubin -inkey "$public_key" -in "$message" -sigfile "$signature"
+            { echo "$tag"; od -An -v -tx1 "$signature" | tr -d ' \n'; echo; } > SHA256SUMS.sig
+          }
+          mkdir app launcher
+          mv dist/TrackStorm-Launcher-* launcher/
+          mv dist/TrackStorm-* app/
+          # Le lanceur ne propose que les versions qui ont ce fichier : il sait installer celles-là.
+          mv manifest/version.toml app/
+          # Chaque version a ses propres sommes : le lanceur lit celles de la version qu'il installe.
+          # L'application d'abord : le lanceur, publié ensuite, reste la version « Latest ».
+          if [ "$APP_PUBLISH" = true ]; then
+            flags=(--latest=false)
+            if [ "$APP_PRERELEASE" = true ]; then flags+=(--prerelease); fi
+            cd app
+            sums "v$APP_VERSION"
+            gh release create "v$APP_VERSION" ./* \
+              --target "$GITHUB_SHA" \
+              --title "TrackStorm $APP_VERSION" \
+              --notes-file ../notes/app.md \
+              "${flags[@]}"
+            cd ..
+          fi
+          if [ "$LAUNCHER_PUBLISH" = true ]; then
+            flags=(--latest)
+            if [ "$LAUNCHER_PRERELEASE" = true ]; then flags=(--prerelease --latest=false); fi
+            cd launcher
+            sums "launcher-v$LAUNCHER_VERSION"
+            gh release create "launcher-v$LAUNCHER_VERSION" ./* \
+              --target "$GITHUB_SHA" \
+              --title "TrackStorm Launcher $LAUNCHER_VERSION" \
+              --notes-file ../notes/launcher.md \
+              "${flags[@]}"
+            cd ..
+          fi

@@ -11,6 +11,7 @@ use crate::{
     settings::{SavedLocation, Settings},
     snapshot::Snapshot,
     theme::Palette,
+    versions::Versions,
     when::Zone,
     worker::{Problem, Slot},
 };
@@ -24,6 +25,7 @@ use std::{
 use trackstorm_core::{Author, Command, Expected, Millis, Presence, Seq, Status, TaskId};
 use trackstorm_i18n::Lang;
 use trackstorm_sound::{Cue, Sound};
+use trackstorm_versions::Version;
 
 /// Un projet du menu.
 pub struct ProjectState {
@@ -221,6 +223,8 @@ pub enum Dialog {
     ConnectGitHub(Slot),
     /// Le lancement précédent a planté.
     Crash,
+    /// Les versions de TrackStorm.
+    Versions,
 }
 
 /// Ce que la personne est en train de faire. Rien de tout cela n'est enregistré.
@@ -324,6 +328,14 @@ pub enum Action {
     ShowJournals,
     /// Montre le journal du lancement qui a planté.
     ShowCrashJournal,
+    ShowVersions,
+    FetchVersions,
+    InstallVersion(Version),
+    RemoveVersion(Version),
+    /// `None` : toujours la plus récente.
+    OpenByDefault(Option<Version>),
+    CheckVersionsDaily(bool),
+    DismissOffer,
 }
 
 impl Action {
@@ -353,6 +365,13 @@ impl Action {
             Self::DismissNotice(_) => "DismissNotice",
             Self::ShowJournals => "ShowJournals",
             Self::ShowCrashJournal => "ShowCrashJournal",
+            Self::ShowVersions => "ShowVersions",
+            Self::FetchVersions => "FetchVersions",
+            Self::InstallVersion(_) => "InstallVersion",
+            Self::RemoveVersion(_) => "RemoveVersion",
+            Self::OpenByDefault(_) => "OpenByDefault",
+            Self::CheckVersionsDaily(_) => "CheckVersionsDaily",
+            Self::DismissOffer => "DismissOffer",
         }
     }
 }
@@ -369,6 +388,7 @@ pub struct Cx<'a> {
     /// Programme des IA, quand ce n'est pas celui livré à côté : les tests fixent le leur.
     pub server: Option<String>,
     pub version: &'static str,
+    pub versions: &'a Versions,
     pub screen: &'a mut Screen,
     pub effects: &'a Effects,
     pub pictures: &'a mut Pictures,

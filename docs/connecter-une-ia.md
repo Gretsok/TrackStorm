@@ -29,6 +29,9 @@ Puis, dans la configuration MCP de votre client (`.mcp.json` à la racine du dé
 
 Dans l'application, **Connecter une IA** donne à la place une ligne toute prête.
 
+- Prenez le `trackstorm-mcp` du **lanceur**, celui du dossier que vous avez téléchargé : il démarre toujours
+  la bonne version, et son adresse ne change pas quand TrackStorm se met à jour. Une IA déjà connectée
+  passe à la nouvelle version à sa prochaine session.
 - Plusieurs projets : ajoutez leurs fichiers dans `args`. L'IA ne voit que ceux-là.
 - Base d'équipe : `postgres://utilisateur@serveur/base`. Mettez le mot de passe dans la variable
   `TRACKSTORM_PGPASSWORD`, jamais dans un fichier versionné.

@@ -2,9 +2,10 @@
 
 mod common;
 
-use common::{App, Options};
+use common::{App, FakeLauncher, Options};
 use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
+use std::sync::Arc;
 use trackstorm_app::settings::ThemeChoice;
 use trackstorm_git::Access;
 use trackstorm_i18n::Lang;
@@ -217,6 +218,54 @@ fn crash_german() {
         ..speaking(Lang::De)
     };
     App::new(after_a_crash(options)).snapshot("crash_german");
+}
+
+/// Trois versions installées, dont celle-ci, et de quoi en installer d'autres.
+fn with_launcher(options: Options) -> Options {
+    let published = ["1.0.0-beta.1", "0.2.1", "0.2.0", "0.1.0", "0.0.9"];
+    let launcher = FakeLauncher::new(&["0.0.8", "0.0.9", "0.1.0"], &published);
+    Options {
+        launcher: Some(Arc::new(launcher)),
+        ..options
+    }
+}
+
+#[test]
+fn version_offer() {
+    App::new(with_launcher(Options::default())).snapshot("version_offer");
+}
+
+/// Les textes les plus longs, dans la plus petite fenêtre.
+#[test]
+fn version_offer_german() {
+    let options = Options {
+        size: [760.0, 520.0],
+        ..speaking(Lang::De)
+    };
+    App::new(with_launcher(options)).snapshot("version_offer_german");
+}
+
+fn versions_window(options: Options, menu: &str, title: &str) -> App {
+    let mut app = App::new(with_launcher(options));
+    app.click(menu);
+    app.reach(title);
+    app.click(title);
+    app
+}
+
+#[test]
+fn versions_dark() {
+    versions_window(dark(), "Réglages", "Versions de TrackStorm").snapshot("versions_dark");
+}
+
+#[test]
+fn versions_german() {
+    let options = Options {
+        size: [760.0, 520.0],
+        ..speaking(Lang::De)
+    };
+    versions_window(options, "Einstellungen", "Versionen von TrackStorm")
+        .snapshot("versions_german");
 }
 
 // --- Le plan ---

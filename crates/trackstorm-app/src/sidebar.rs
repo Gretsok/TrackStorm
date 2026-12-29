@@ -5,7 +5,7 @@ use crate::{
     inbox, motion,
     state::{Action, Cx, MenuKind, Place, ProjectState},
     theme::{self, BODY, SMALL},
-    widgets,
+    versions_view, widgets,
 };
 use egui::{Id, Rect, Response, ScrollArea, Sense, Shape, Stroke, Ui, pos2, vec2};
 use std::f32::consts::{FRAC_PI_2, TAU};
@@ -29,7 +29,12 @@ pub fn show(ui: &mut Ui, cx: &mut Cx<'_>, projects: &[ProjectState], place: Plac
     ui.add_space(6.0);
 
     let foot = Rect::from_min_max(pos2(screen.left(), screen.bottom() - 40.0), screen.max);
-    let middle = Rect::from_min_max(ui.cursor().min, pos2(screen.right(), foot.top() - 4.0));
+    let mut middle = Rect::from_min_max(ui.cursor().min, pos2(screen.right(), foot.top() - 4.0));
+    let offer = middle.with_min_y(middle.bottom() - versions_view::OFFER - 4.0);
+    let offered = cx.versions.offer().is_some();
+    if offered {
+        middle.max.y = offer.top() - 8.0;
+    }
     // Le curseur du choix est dessiné sous les lignes, et glisse de l'une à l'autre.
     let knob = ui.painter().add(Shape::Noop);
     let mut chosen = None;
@@ -67,6 +72,11 @@ pub fn show(ui: &mut Ui, cx: &mut Cx<'_>, projects: &[ProjectState], place: Plac
             egui::epaint::RectShape::new(rect, 8, p.lift, p.rim(), egui::StrokeKind::Outside);
         let shapes = vec![p.rest().as_shape(rect, 8).into(), shape.into()];
         ui.painter().set(knob, Shape::Vec(shapes));
+    }
+
+    if offered {
+        // Son bord et son ombre débordent un peu.
+        versions_view::offer(ui, cx, offer.shrink2(vec2(2.0, 2.0)));
     }
 
     // --- Pied : réglages et haut-parleur ---

@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Gretsok/TrackStorm/releases/latest"><img alt="Dernière version" src="https://img.shields.io/github/v/release/Gretsok/TrackStorm?label=version&color=ff6a2b"></a>
+  <a href="https://github.com/Gretsok/TrackStorm/releases/latest"><img alt="Dernière version" src="https://img.shields.io/github/v/release/Gretsok/TrackStorm?filter=v*&label=version&color=ff6a2b"></a>
   <a href="https://github.com/Gretsok/TrackStorm/actions/workflows/ci.yml"><img alt="Tests" src="https://github.com/Gretsok/TrackStorm/actions/workflows/ci.yml/badge.svg?branch=develop"></a>
   <a href="LICENSE"><img alt="Licence MIT" src="https://img.shields.io/badge/licence-MIT-blue"></a>
 </p>
@@ -93,29 +93,36 @@ projets. Un son prévient quand quelque chose arrive ; il se coupe.
 
 ## Installation
 
-Téléchargez l'archive de votre système depuis la
-[dernière version](https://github.com/Gretsok/TrackStorm/releases/latest).
+Téléchargez le **lanceur** de votre système depuis la
+[dernière version](https://github.com/Gretsok/TrackStorm/releases/latest). Au premier démarrage, il
+installe TrackStorm. Ensuite, TrackStorm propose lui-même ses mises à jour, et vous pouvez revenir à une
+version précédente.
 
 | Système | Téléchargement |
 |---|---|
-| Windows 10 et 11 (64 bits) | [TrackStorm-windows-x86_64.zip](https://github.com/Gretsok/TrackStorm/releases/latest/download/TrackStorm-windows-x86_64.zip) |
-| macOS 11 ou plus récent (puce Apple) | [TrackStorm-macos-arm64.zip](https://github.com/Gretsok/TrackStorm/releases/latest/download/TrackStorm-macos-arm64.zip) |
-| Linux (64 bits) | [TrackStorm-linux-x86_64.tar.gz](https://github.com/Gretsok/TrackStorm/releases/latest/download/TrackStorm-linux-x86_64.tar.gz) |
+| Windows 10 et 11 (64 bits) | [TrackStorm-Launcher-windows-x86_64.zip](https://github.com/Gretsok/TrackStorm/releases/latest/download/TrackStorm-Launcher-windows-x86_64.zip) |
+| macOS 11 ou plus récent (puce Apple) | [TrackStorm-Launcher-macos-arm64.zip](https://github.com/Gretsok/TrackStorm/releases/latest/download/TrackStorm-Launcher-macos-arm64.zip) |
+| Linux (64 bits) | [TrackStorm-Launcher-linux-x86_64.tar.gz](https://github.com/Gretsok/TrackStorm/releases/latest/download/TrackStorm-Launcher-linux-x86_64.tar.gz) |
 
 TrackStorm n'est pas encore signé auprès d'Apple ni de Microsoft : le premier lancement demande un geste
 de plus.
 
-- **Windows** : décompressez tout le dossier, puis lancez `trackstorm.exe`. Si SmartScreen annonce
-  « Windows a protégé votre ordinateur », cliquez sur **Informations complémentaires**, puis **Exécuter
-  quand même**.
+- **Windows** : décompressez tout le dossier là où il restera, puis lancez `trackstorm.exe`. Si SmartScreen
+  annonce « Windows a protégé votre ordinateur », cliquez sur **Informations complémentaires**, puis
+  **Exécuter quand même**.
 - **macOS** : décompressez et glissez `TrackStorm.app` dans Applications. La première fois, faites un clic
   droit dessus et choisissez **Ouvrir**. Si macOS refuse encore, allez dans **Réglages Système ›
   Confidentialité et sécurité** et cliquez sur **Ouvrir quand même**.
 - **Linux** : décompressez, puis lancez `./trackstorm`. Il faut un pilote graphique avec Vulkan ou OpenGL.
 
-L'archive contient aussi `trackstorm-mcp`, le serveur auquel votre IA se connecte, et `trackstorm-cli`, la
-ligne de commande. Gardez-les à côté de l'application. Le fichier `SHA256SUMS`, joint à chaque version,
-permet de vérifier ce que vous avez téléchargé.
+À côté de `trackstorm` (dans `TrackStorm.app/Contents/MacOS` sous macOS) se trouvent `trackstorm-mcp`, le
+serveur auquel votre IA se connecte, `trackstorm-cli`, la ligne de commande, et `trackstorm-launcher`, qui
+gère les versions installées (`trackstorm-launcher help`). Gardez-les ensemble. Le fichier `SHA256SUMS`,
+joint à chaque version, permet de vérifier ce que vous avez téléchargé ; le lanceur vérifie ce qu'il
+installe.
+
+**Vous aviez la 0.1.0 ou la 0.1.1 ?** Téléchargez le lanceur, puis reconnectez vos IA (voir plus bas) :
+l'emplacement de `trackstorm-mcp` change, une dernière fois. Vos projets et vos réglages restent en place.
 
 ## Premiers pas
 
@@ -197,7 +204,9 @@ fichier.
 - **Rien ne se perd.** Chaque modification entre dans un journal qu'on ne réécrit jamais. Un mot de passe
   ou une capture enregistrés par erreur se retirent quand même : ils disparaissent du fichier, et le
   journal le dit.
-- **Discret.** TrackStorm ne va jamais sur Internet, sauf vers la base que vous choisissez.
+- **Discret.** TrackStorm ne va sur Internet que pour la base que vous choisissez et, une fois par jour,
+  pour demander à GitHub s'il existe une nouvelle version. Il n'envoie rien de vos projets, et cette
+  recherche se coupe dans **Réglages › Versions de TrackStorm**.
 - **Pour tout le monde.** Chaque bouton a un nom pour les lecteurs d'écran, rien ne repose sur la couleur
   seule, les animations et les sons se réduisent ou se coupent. Thèmes clair et sombre.
 - **Rapide.** Avec 10 000 tâches, le tableau suit encore un écran à 240 Hz (mesuré sur un PC de bureau).
