@@ -258,14 +258,19 @@ fn title(cx: &Cx<'_>, menu: &OpenMenu) -> String {
     cx.tr(key).to_owned()
 }
 
+fn rule(ui: &mut Ui, cx: &Cx<'_>) {
+    ui.add_space(5.0);
+    let y = ui.cursor().top();
+    let left = ui.min_rect().left();
+    let x = egui::Rangef::new(left, left + ui.available_width());
+    ui.painter().hline(x, y, egui::Stroke::new(1.0, cx.p.line));
+    ui.add_space(5.0);
+}
+
 fn caption(ui: &mut Ui, cx: &Cx<'_>, text: &str, line: bool) {
     let width = ui.available_width();
     if line {
-        ui.add_space(5.0);
-        let y = ui.cursor().top();
-        let x = egui::Rangef::new(ui.min_rect().left(), ui.min_rect().left() + width);
-        ui.painter().hline(x, y, egui::Stroke::new(1.0, cx.p.line));
-        ui.add_space(5.0);
+        rule(ui, cx);
     }
     let (rect, _) = ui.allocate_exact_size(vec2(width, 30.0), Sense::hover());
     let left = pos2(rect.left() + 9.0, rect.center().y);
@@ -1161,6 +1166,14 @@ fn settings(ui: &mut Ui, cx: &mut Cx<'_>, base: Id) {
         if option(ui, cx, id, Lead::Icon(Icon::Play), tr(key), "", None).clicked() {
             cx.push(Action::Listen(sound));
         }
+    }
+    rule(ui, cx);
+    let logs = tr("crash.logs");
+    let id = base.with("logs");
+    let logs = option(ui, cx, id, Lead::Icon(Icon::Folder), logs, "", None);
+    if logs.clicked() {
+        cx.push(Action::ShowJournals);
+        cx.screen.menu = None;
     }
     let version = cx.tr_with("app.version", &[("n", cx.version)]);
     note(ui, cx, &version);

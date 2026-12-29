@@ -18,6 +18,7 @@ use std::{
 use trackstorm_app::{
     app::{Services, TrackStorm},
     files::Files,
+    journal::Crash,
     settings::{SavedLocation, SavedProject, Settings, SoundChoice, ThemeChoice},
     when::Zone,
     worker::Timing,
@@ -32,7 +33,11 @@ pub const NOW: Millis = 1_798_494_260_000;
 
 /// Dialogues de fichiers simulés : rendent le chemin préparé par le test.
 #[derive(Clone, Default)]
-pub struct FakeFiles(pub Arc<Mutex<Option<PathBuf>>>);
+pub struct FakeFiles(
+    pub Arc<Mutex<Option<PathBuf>>>,
+    /// Ce que le système aurait ouvert.
+    pub Arc<Mutex<Vec<PathBuf>>>,
+);
 
 impl Files for FakeFiles {
     fn pick(&mut self, _: &str, _: &eframe::Frame) -> Option<PathBuf> {
@@ -40,6 +45,10 @@ impl Files for FakeFiles {
     }
     fn save(&mut self, _: &str, _: &str, _: &eframe::Frame) -> Option<PathBuf> {
         self.0.lock().unwrap().take()
+    }
+    fn open(&mut self, path: &Path) -> std::io::Result<()> {
+        self.1.lock().unwrap().push(path.to_owned());
+        Ok(())
     }
 }
 
@@ -69,6 +78,8 @@ pub struct Options {
     pub scale: f32,
     /// Entre deux relectures du projet.
     pub look_every: Duration,
+    /// Ce que le lancement précédent a laissé.
+    pub crash: Option<Crash>,
 }
 
 impl Default for Options {
@@ -86,6 +97,7 @@ impl Default for Options {
             journal: 0,
             scale: 1.0,
             look_every: Duration::from_millis(20),
+            crash: None,
         }
     }
 }
@@ -153,6 +165,8 @@ impl App {
             user: "Ana".into(),
             server: Some("trackstorm-mcp".into()),
             version: "0.1.0",
+            journals: Some(dir.path().join("journaux")),
+            crash: options.crash,
         };
         let theme = match options.theme {
             ThemeChoice::Dark => egui::Theme::Dark,
@@ -267,6 +281,19 @@ impl App {
         while self.ctx().input(|i| i.time) < end {
             self.harness.step();
         }
+    }
+
+    /// Les adresses ouvertes par ce bouton.
+    #[track_caller]
+    pub fn opened_by_a_click_on(&mut self, name: &str) -> Vec<String> {
+        self.node(name).click();
+        self.harness.step();
+        let commands = &self.harness.output().platform_output.commands;
+        let opened = commands.iter().filter_map(|c| match c {
+            egui::OutputCommand::OpenUrl(open) => Some(open.url.clone()),
+            _ => None,
+        });
+        opened.collect()
     }
 
     /// Fait défiler jusqu'à cet élément.

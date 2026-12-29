@@ -1,12 +1,18 @@
-//! Dialogues de fichiers du système, derrière un trait pour que les tests n'en ouvrent aucun.
+//! Dialogues de fichiers et programmes du système, derrière un trait pour que les tests n'en ouvrent
+//! aucun.
 
-use std::path::{Path, PathBuf};
+use std::{
+    io,
+    path::{Path, PathBuf},
+};
 
 pub const EXTENSION: &str = "trackstorm";
 
 pub trait Files {
     fn pick(&mut self, title: &str, frame: &eframe::Frame) -> Option<PathBuf>;
     fn save(&mut self, title: &str, name: &str, frame: &eframe::Frame) -> Option<PathBuf>;
+    /// Un fichier ou un dossier, dans le programme prévu par le système.
+    fn open(&mut self, path: &Path) -> io::Result<()>;
 }
 
 pub struct NativeFiles;
@@ -32,6 +38,10 @@ impl Files for NativeFiles {
             .set_file_name(name)
             .save_file()
             .map(with_extension)
+    }
+
+    fn open(&mut self, path: &Path) -> io::Result<()> {
+        open::that_detached(path)
     }
 }
 

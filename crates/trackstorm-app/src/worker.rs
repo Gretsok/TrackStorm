@@ -6,9 +6,10 @@ use crate::{pictures::Key, snapshot::Snapshot};
 use std::{
     collections::BTreeMap,
     path::PathBuf,
+    rc::Rc,
     sync::{
         Arc,
-        mpsc::{self, Receiver, RecvTimeoutError, Sender},
+        mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError},
     },
     time::{Duration, Instant},
 };
@@ -156,15 +157,20 @@ impl Worker {
     pub fn start(timing: Timing, wake: impl Fn() + Send + 'static) -> Self {
         let (requests, inbox) = mpsc::channel();
         let (outbox, news) = mpsc::channel();
-        let mut state = State {
-            projects: BTreeMap::new(),
-            outbox,
-            wake: Box::new(wake),
-            timing,
+        let run = move || {
+            let wake: Rc<dyn Fn()> = Rc::new(wake);
+            let _ending = Ending(wake.clone());
+            let mut state = State {
+                projects: BTreeMap::new(),
+                outbox,
+                wake,
+                timing,
+            };
+            state.run(&inbox);
         };
         let thread = std::thread::Builder::new()
             .name("trackstorm-projects".into())
-            .spawn(move || state.run(&inbox))
+            .spawn(run)
             .ok();
         Self {
             requests: Some(requests),
@@ -180,18 +186,33 @@ impl Worker {
         }
     }
 
-    pub fn try_next(&self) -> Option<News> {
-        self.news.try_recv().ok()
+    /// [`TryRecvError::Disconnected`] : le fil s'est arrêté, plus rien ne sera lu ni écrit.
+    pub fn try_next(&self) -> Result<News, TryRecvError> {
+        self.news.try_recv()
     }
-}
 
-impl Drop for Worker {
     /// Finit ce qui a été demandé : une réponse envoyée juste avant de fermer doit être écrite.
-    fn drop(&mut self) {
+    pub fn stop(&mut self) {
         self.requests = None;
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+/// Réveille l'interface quand le fil s'arrête, même s'il a planté : elle doit pouvoir le dire. Créé
+/// avant l'état, il disparaît après lui : la file des nouvelles est déjà fermée.
+struct Ending(Rc<dyn Fn()>);
+
+impl Drop for Ending {
+    fn drop(&mut self) {
+        (self.0)();
     }
 }
 
@@ -212,7 +233,7 @@ struct Entry {
 struct State {
     projects: BTreeMap<Slot, Entry>,
     outbox: Sender<News>,
-    wake: Box<dyn Fn() + Send>,
+    wake: Rc<dyn Fn()>,
     timing: Timing,
 }
 
@@ -540,7 +561,7 @@ mod tests {
     fn wait<T>(worker: &Worker, mut wanted: impl FnMut(News) -> Option<T>) -> T {
         let start = Instant::now();
         loop {
-            if let Some(found) = worker.try_next().and_then(&mut wanted) {
+            if let Some(found) = worker.try_next().ok().and_then(&mut wanted) {
                 return found;
             }
             assert!(start.elapsed() < Duration::from_secs(20), "rien n'arrive");
@@ -594,7 +615,7 @@ mod tests {
         let (then, new) = wait(&worker, state);
         assert_eq!((then.project.tasks.len(), new), (1, 1));
         std::thread::sleep(Duration::from_millis(60));
-        assert!(worker.try_next().is_none(), "au repos, rien à dire");
+        assert!(worker.try_next().is_err(), "au repos, rien à dire");
     }
 
     #[test]
@@ -646,6 +667,26 @@ mod tests {
         assert_eq!(Store::open(&location).unwrap().project().tasks.len(), 1);
     }
 
+    /// Une image abîmée, une base inattendue : si le fil plante, la fenêtre doit l'apprendre tout de
+    /// suite, sans attendre un geste.
+    #[test]
+    fn a_thread_that_crashes_wakes_the_window_and_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        let location = project(&dir);
+        let (told, wakes) = mpsc::channel();
+        let first = std::cell::Cell::new(true);
+        let worker = Worker::start(quick(), move || {
+            let _ = told.send(());
+            assert!(!first.replace(false), "le fil plante exprès");
+        });
+        worker.ask(Request::Open { slot: 1, location });
+        let long = Duration::from_secs(20);
+        wakes.recv_timeout(long).unwrap();
+        wakes.recv_timeout(long).expect("le réveil de la fin");
+        assert!(worker.try_next().is_ok(), "ce qui était déjà dit reste");
+        assert_eq!(worker.try_next().unwrap_err(), TryRecvError::Disconnected);
+    }
+
     #[test]
     fn a_missing_project_is_said_once_then_comes_back() {
         let dir = tempfile::tempdir().unwrap();
@@ -662,7 +703,7 @@ mod tests {
         });
         assert_eq!(problem, Problem::Missing);
         std::thread::sleep(Duration::from_millis(80));
-        assert!(worker.try_next().is_none());
+        assert!(worker.try_next().is_err());
         project(&dir);
         wait(&worker, state);
     }

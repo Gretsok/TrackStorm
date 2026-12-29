@@ -7,6 +7,7 @@ pub mod app;
 mod ask;
 mod board;
 mod card;
+mod crash;
 mod dialogs;
 mod effects;
 mod feed;
@@ -15,6 +16,7 @@ mod header;
 mod home;
 pub mod icons;
 mod inbox;
+pub mod journal;
 mod menus;
 mod motion;
 mod notices;
@@ -33,20 +35,50 @@ pub mod worker;
 mod zoom;
 
 use app::{Services, TrackStorm};
+use journal::{Crash, Journal};
 use settings::Settings;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// La première fois : toutes les colonnes du tableau y tiennent.
 pub const WINDOW: [f32; 2] = [1480.0, 900.0];
 
 /// Ouvre la fenêtre, éventuellement sur un projet, et rend la main à sa fermeture.
 pub fn run(project: Option<PathBuf>) -> eframe::Result {
-    let services = Services::default();
+    let mut services = Services::default();
+    let started = start_journal((services.clock)());
+    let (journal, crash) = started.map_or((None, None), |(journal, crash)| (Some(journal), crash));
+    let folder = journal.as_ref().and_then(|j| j.path().parent());
+    services.journals = folder.map(Path::to_owned);
+    services.crash = crash;
     let settings = services.settings_path.as_deref().map(Settings::load);
-    let size = settings.and_then(|s| s.window).unwrap_or(WINDOW);
-    window(size, move |ctx| {
+    let settings = settings.unwrap_or_default();
+    let lang = settings.lang();
+    let result = window(settings.window.unwrap_or(WINDOW), move |ctx| {
         TrackStorm::new(ctx, services, project.as_deref())
-    })
+    });
+    if let Err(error) = &result {
+        log::error!("la fenêtre ne s'ouvre pas : {error}");
+        // Sans console ni fenêtre, l'application disparaîtrait sans un mot.
+        rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Error)
+            .set_title("TrackStorm")
+            .set_description(lang.tr_with("crash.no_window", &[("reason", &error.to_string())]))
+            .show();
+    }
+    if let Some(journal) = journal {
+        journal.close();
+    }
+    result
+}
+
+/// Sans journal, on travaille quand même.
+fn start_journal(now: trackstorm_core::Millis) -> Option<(Journal, Option<Crash>)> {
+    let folder = journal::user_folder()?;
+    let (journal, crash) = Journal::start(&folder, now)
+        .inspect_err(|e| eprintln!("trackstorm: {e}"))
+        .ok()?;
+    journal.install();
+    Some((journal, crash))
 }
 
 /// La fenêtre de TrackStorm, avec ce qu'on veut dedans : l'application, ou la démonstration.
@@ -68,6 +100,9 @@ pub fn window<A: eframe::App + 'static>(
     eframe::run_native(
         "trackstorm",
         options,
-        Box::new(move |cc| Ok(Box::new(app(&cc.egui_ctx)))),
+        Box::new(move |cc| {
+            Journal::note_graphics(cc);
+            Ok(Box::new(app(&cc.egui_ctx)))
+        }),
     )
 }
