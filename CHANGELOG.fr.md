@@ -7,6 +7,8 @@ suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de
 
 ## [Non publié]
 
+## [0.2.0] - 2026-12-30
+
 ### Ajouts
 
 - **Un projet peut avoir un plan partagé.** Un nouvel onglet « Plan » garde un seul texte pour tout le
@@ -41,6 +43,11 @@ suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de
 - Si TrackStorm ne peut pas ouvrir sa fenêtre, il dit pourquoi. Il se fermait sans un mot.
 - Si TrackStorm ne peut plus rien enregistrer, il le dit aussitôt. Vos gestes se perdaient sans que rien ne
   le montre.
+
+### Sécurité
+
+- Sous Linux, deux composants qui servent aux lecteurs d'écran sont mis à jour : un autre programme de
+  l'ordinateur pouvait épuiser la mémoire de TrackStorm.
 
 ## [0.1.1] - 2026-12-29
 
@@ -87,6 +94,7 @@ suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de
   tout son historique.
 - **Une ligne de commande** pour les mêmes gestes, et pour copier ou restaurer un projet.
 
-[Non publié]: https://github.com/Gretsok/TrackStorm/compare/v0.1.1...HEAD
+[Non publié]: https://github.com/Gretsok/TrackStorm/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Gretsok/TrackStorm/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/Gretsok/TrackStorm/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Gretsok/TrackStorm/releases/tag/v0.1.0
