@@ -1,9 +1,9 @@
-//! Les rares fenêtres posées par-dessus : relier une IA, renommer un projet, dire un plantage,
-//! gérer les versions.
+//! Les rares fenêtres posées par-dessus : relier une IA, un dépôt ou GitHub, renommer un projet,
+//! dire un plantage, gérer les versions.
 
 use crate::{
     ask::copy_box,
-    crash,
+    crash, git,
     journal::Crash,
     motion,
     settings::SavedLocation,
@@ -20,6 +20,8 @@ use trackstorm_sound::{Cue, Sound};
 enum Content<'a> {
     ConnectAi(&'a ProjectState),
     Rename(&'a ProjectState),
+    Repository(&'a ProjectState),
+    GitHub(&'a ProjectState),
     Crash(Crash),
     Versions,
 }
@@ -35,6 +37,8 @@ pub fn show(ui: &Ui, cx: &mut Cx<'_>, projects: &[ProjectState], screen: Rect) {
     let content = match dialog {
         Dialog::ConnectAi(slot) => project(projects, slot).map(Content::ConnectAi),
         Dialog::RenameProject(slot) => project(projects, slot).map(Content::Rename),
+        Dialog::Repository(slot) => project(projects, slot).map(Content::Repository),
+        Dialog::ConnectGitHub(slot) => project(projects, slot).map(Content::GitHub),
         Dialog::Crash => cx.screen.crash.clone().map(Content::Crash),
         Dialog::Versions => Some(Content::Versions),
     };
@@ -84,6 +88,10 @@ pub fn show(ui: &Ui, cx: &mut Cx<'_>, projects: &[ProjectState], screen: Rect) {
                     match &content {
                         Content::ConnectAi(project) => connect(ui, cx, project, &mut close),
                         Content::Rename(project) => rename(ui, cx, project, &mut close),
+                        Content::Repository(project) => {
+                            git::repository(ui, cx, project, &mut close);
+                        }
+                        Content::GitHub(project) => git::connection(ui, cx, project, &mut close),
                         Content::Crash(found) => crash::show(ui, cx, found, &mut close),
                         Content::Versions => versions_view::show(ui, cx, screen, &mut close),
                     }

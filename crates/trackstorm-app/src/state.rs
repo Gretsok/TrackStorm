@@ -3,8 +3,10 @@
 
 use crate::{
     effects::{Effects, Seen},
+    github::Watched,
     journal::Crash,
     pictures::Pictures,
+    plan::Editing,
     rows::{BandKind, Lane, Moment, Row, View},
     settings::{SavedLocation, Settings},
     snapshot::Snapshot,
@@ -20,7 +22,7 @@ use std::{
     rc::Rc,
     sync::Arc,
 };
-use trackstorm_core::{Author, Command, Expected, Millis, Presence, Status, TaskId};
+use trackstorm_core::{Author, Command, Expected, Millis, Presence, Seq, Status, TaskId};
 use trackstorm_i18n::Lang;
 use trackstorm_sound::{Cue, Sound};
 use trackstorm_versions::Version;
@@ -42,6 +44,7 @@ pub struct ProjectState {
     /// Calculé une fois par changement, lu à chaque image.
     pub summary: Summary,
     pub sheet: SheetCache,
+    pub github: Watched,
 }
 
 /// Ce que le menu montre d'un projet.
@@ -180,6 +183,7 @@ pub enum MenuKind {
     Due(Vec<TaskId>),
     Group(Vec<TaskId>),
     Tags(TaskId),
+    Branch(TaskId),
     /// Autres gestes sur une tâche.
     Task(TaskId),
     GroupBy,
@@ -213,6 +217,10 @@ pub enum Dialog {
     /// Relier une IA à ce projet.
     ConnectAi(Slot),
     RenameProject(Slot),
+    /// Le dépôt Git du projet.
+    Repository(Slot),
+    /// Donner à ce poste accès à GitHub.
+    ConnectGitHub(Slot),
     /// Le lancement précédent a planté.
     Crash,
     /// Les versions de TrackStorm.
@@ -236,7 +244,14 @@ pub struct Screen {
     pub unfolded: Option<bool>,
     pub only_shots: bool,
     pub editing_description: Option<TaskId>,
+    pub editing_plan: Option<Editing>,
+    /// Version du plan qu'on relit, à la place du plan actuel.
+    pub old_plan: Option<(Slot, Seq)>,
     pub feed_limit: usize,
+    /// Le dépôt proposé vient du dossier du projet.
+    pub repository_found: bool,
+    /// La personne vient de demander si GitHub répond.
+    pub github_checked: bool,
     /// Textes en cours, par champ : jamais perdus par une nouvelle qui arrive.
     pub drafts: HashMap<String, String>,
     pub menu: Option<OpenMenu>,
@@ -305,6 +320,9 @@ pub enum Action {
     Upgrade(Slot),
     Backup(Slot),
     RemoveProject(Slot),
+    /// Cherche le dépôt Git de ce dossier.
+    FindRepository(Slot, PathBuf),
+    CheckGitHub(Slot),
     DismissNotice(u64),
     /// Montre le dossier des journaux de l'application.
     ShowJournals,
@@ -342,6 +360,8 @@ impl Action {
             Self::Upgrade(_) => "Upgrade",
             Self::Backup(_) => "Backup",
             Self::RemoveProject(_) => "RemoveProject",
+            Self::FindRepository(..) => "FindRepository",
+            Self::CheckGitHub(_) => "CheckGitHub",
             Self::DismissNotice(_) => "DismissNotice",
             Self::ShowJournals => "ShowJournals",
             Self::ShowCrashJournal => "ShowCrashJournal",

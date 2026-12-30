@@ -112,6 +112,7 @@ pub fn claim(task: TaskId) -> Command {
         task,
         scope: String::new(),
         reason: String::new(),
+        branch: String::new(),
     }
 }
 

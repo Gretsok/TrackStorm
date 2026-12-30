@@ -94,6 +94,7 @@ pub fn claim(task: TaskId) -> Command {
         task,
         scope: "Tout".into(),
         reason: String::new(),
+        branch: String::new(),
     }
 }
 

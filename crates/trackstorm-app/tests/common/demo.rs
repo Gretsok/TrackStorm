@@ -6,6 +6,7 @@ use trackstorm_core::{
     Actor, Command, MAX_BATCH, Millis, NewEvidence, NewImage, NewSession, NewTask, Priority,
     SessionId, Target, TaskId,
 };
+use trackstorm_git::{BranchState, Branches, PullRequest, PullState};
 use trackstorm_store::{Location, Store};
 
 const MINUTE: Millis = 60_000;
@@ -191,6 +192,7 @@ fn claim(task: TaskId, scope: String) -> Command {
         task,
         scope,
         reason: String::new(),
+        branch: String::new(),
     }
 }
 
@@ -204,8 +206,61 @@ fn note(task: TaskId, text: String, next_step: String, images: Vec<NewImage>) ->
     }
 }
 
-/// Écrit le projet dans un nouveau fichier. `now` est l'heure de la fin de l'histoire.
-pub fn create(path: &Path, now: Millis, english: bool) {
+/// Le dépôt du projet d'exemple.
+pub const REPOSITORY: &str = "https://github.com/exemple/boulangerie";
+
+/// Ce que GitHub répondrait pour ses branches.
+pub fn branches(names: &[String]) -> Branches {
+    let state = |name: &String| {
+        let number = name.split('-').nth(1).and_then(|n| n.parse().ok());
+        let pull = |number, state| Some(PullRequest { number, state });
+        let (exists, pull_request) = match number {
+            Some(1) => (true, pull(12, PullState::Open)),
+            Some(2) => (true, pull(14, PullState::Draft)),
+            Some(3) => (true, None),
+            Some(6) => (false, pull(9, PullState::Merged)),
+            _ => (false, None),
+        };
+        BranchState {
+            exists,
+            pull_request,
+        }
+    };
+    names.iter().map(|n| (n.clone(), state(n))).collect()
+}
+
+fn plan_text(s: &Teller, second: bool) -> String {
+    let mut plan = s.t(
+        "# Ouvrir avant l’Épiphanie\n\nLe site remplace la page de l’annuaire. On ouvre le \
+         **8 janvier**, avec le retrait en boutique seulement.\n\n## Étapes\n\n\
+         - [x] Page d’accueil et horaires\n- [ ] Panier et paiement\n- [ ] Commande pour le \
+         lendemain\n- [ ] Adresse du site, puis ouverture\n\n## Choix faits\n\n",
+        "# Open before Epiphany\n\nThe website replaces the page in the directory. We open on \
+         **January 8**, with pickup at the shop only.\n\n## Steps\n\n\
+         - [x] Home page and opening hours\n- [ ] Basket and payment\n- [ ] Orders for the next \
+         day\n- [ ] Website address, then opening\n\n## Choices made\n\n",
+    );
+    plan.push_str(&if second {
+        s.t(
+            "- Pas de livraison la première année.\n- Les prix se changent sans toucher au code, \
+             dans `prix.toml`.\n\n## À décider\n\n1. Le service de paiement\n2. Qui répond aux \
+             messages le dimanche",
+            "- No delivery in the first year.\n- Prices change without touching the code, in \
+             `prices.toml`.\n\n## To decide\n\n1. The payment service\n2. Who answers messages \
+             on Sundays",
+        )
+    } else {
+        s.t(
+            "- Pas de livraison la première année.",
+            "- No delivery in the first year.",
+        )
+    });
+    plan
+}
+
+/// Écrit le projet dans un nouveau fichier. `now` est l'heure de la fin de l'histoire. `git` : il a
+/// un dépôt, donc des branches.
+pub fn create(path: &Path, now: Millis, english: bool, git: bool) {
     let machine = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -227,6 +282,19 @@ pub fn create(path: &Path, now: Millis, english: bool) {
     let ana = Actor::Human("Ana".into());
 
     s.ago(26 * 60 * MINUTE);
+    if git {
+        let repository = REPOSITORY.to_owned();
+        s.tell(&ana, Command::LinkRepository { repository });
+    }
+    let text = plan_text(&s, false);
+    s.tell(
+        &ana,
+        Command::WritePlan {
+            text,
+            expected: None,
+            reason: String::new(),
+        },
+    );
     let photos = s.agent("Photos", "Codex", "gpt-5");
     let shop = s.t("Boutique", "Shop");
     let content = s.t("Contenu", "Content");
@@ -359,6 +427,21 @@ pub fn create(path: &Path, now: Millis, english: bool) {
     s.ago(150 * MINUTE);
     let scope = s.t("Du panier au reçu", "From basket to receipt");
     s.tell(&till, claim(pay, scope));
+    s.ago(130 * MINUTE);
+    let expected = s.store.project().plan.as_ref().map(|p| p.seq);
+    let text = plan_text(&s, true);
+    let reason = s.t(
+        "Ajout de ce qui reste à décider",
+        "Added what is still to be decided",
+    );
+    s.tell(
+        &site,
+        Command::WritePlan {
+            text,
+            expected,
+            reason,
+        },
+    );
     s.ago(121 * MINUTE);
     let caption = s.t("Premier essai de la page", "First take on the page");
     let text = s.t(

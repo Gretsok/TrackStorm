@@ -3,7 +3,8 @@
 
 use crate::{
     effects::Effect,
-    icons::phase_glyph,
+    git,
+    icons::{Icon, phase_glyph},
     menus, motion,
     pictures::Detail,
     rows::{self, Lane, Moment},
@@ -20,6 +21,7 @@ use egui::{
 };
 use std::sync::Arc;
 use trackstorm_core::{Phase, Task, TaskId};
+use trackstorm_git::BranchState;
 use trackstorm_sound::Cue;
 
 const GAP: f32 = 14.0;
@@ -195,7 +197,7 @@ fn card(
     };
     let p = cx.p;
     let slot = project.slot;
-    let face = Face::new(ui, cx, slot, snapshot, task, width, moment);
+    let face = Face::new(ui, cx, project, snapshot, task, width, moment);
     let height = face.height;
     let base = Id::unique("card").with((slot, id));
     let real = Rect::from_min_size(at, vec2(width, height));
@@ -262,6 +264,8 @@ struct Face<'a> {
     /// L'état se dit quand il attend quelqu'un ; ailleurs, la colonne suffit.
     asks: bool,
     points: bool,
+    /// Sa branche, si le projet a un dépôt, et où elle en est.
+    branch: Option<(&'a str, Option<&'a BranchState>)>,
     height: f32,
 }
 
@@ -269,7 +273,7 @@ impl<'a> Face<'a> {
     fn new(
         ui: &Ui,
         cx: &Cx<'_>,
-        slot: Slot,
+        project: &'a ProjectState,
         snapshot: &'a Snapshot,
         task: &'a Task,
         width: f32,
@@ -285,17 +289,21 @@ impl<'a> Face<'a> {
         let shot = shot.map(|shot| shot.image.number);
         let asks = phase.is_waiting();
         let points = open && !task.criteria.is_empty();
+        let branch = Some(snapshot.project.branch_of(task));
+        let branch = branch.filter(|b| !b.is_empty() && snapshot.project.repository().is_some());
+        let branch = branch.map(|name| (name, project.github.state(name)));
         let part = |shown, height| if shown { height } else { 0.0 };
         let height = 12.0
             + part(shot.is_some(), 102.0)
             + title.size().y
             + 10.0
+            + part(branch.is_some(), 25.0)
             + part(asks, 34.0)
             + part(points, 14.0)
             + 22.0
             + 12.0;
         Self {
-            slot,
+            slot: project.slot,
             snapshot,
             task,
             moment,
@@ -304,6 +312,7 @@ impl<'a> Face<'a> {
             shot,
             asks,
             points,
+            branch,
             height,
         }
     }
@@ -331,6 +340,17 @@ impl<'a> Face<'a> {
         }
         painter.galley(pos2(left, y), self.title.clone(), p.ink);
         y += self.title.size().y + 10.0;
+        if let Some((name, state)) = self.branch {
+            let middle = y + 7.0;
+            Icon::Branch.paint(&painter, pos2(left + 6.0, middle), 13.0, p.soft, 0.0);
+            let right = pos2(left + width - 24.0, middle);
+            let kept = git::paint_pull(&painter, p, right, state);
+            let at = pos2(left + 18.0, middle);
+            let font = theme::regular(SMALL);
+            let room = width - 24.0 - 18.0 - kept - 6.0;
+            widgets::put_text(&painter, at, name, font, p.soft, room);
+            y += 25.0;
+        }
         if self.asks {
             let label = cx.tr(phase_key(self.phase));
             let at = pos2(left - 2.0, y + 12.0);

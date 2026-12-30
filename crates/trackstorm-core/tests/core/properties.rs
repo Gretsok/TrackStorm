@@ -18,7 +18,7 @@ struct Step {
 fn steps() -> impl Strategy<Value = Vec<Step>> {
     let step = (
         0..4usize,
-        0..20u8,
+        0..23u8,
         0..8usize,
         0..8usize,
         any::<bool>(),
@@ -47,6 +47,7 @@ fn command(step: &Step, task: TaskId, other: TaskId, agent: Actor) -> Command {
             task,
             scope: String::new(),
             reason: text,
+            branch: String::new(),
         },
         3 => Command::Join { task, scope: text },
         4 => release(task, &text),
@@ -82,6 +83,18 @@ fn command(step: &Step, task: TaskId, other: TaskId, agent: Actor) -> Command {
             ..Default::default()
         }),
         18 => Command::Message { task, text },
+        19 => Command::WritePlan {
+            text,
+            expected: Some(step.other as i64).filter(|n| *n > 0),
+            reason: "Le but a changé".into(),
+        },
+        20 => Command::LinkRepository {
+            repository: if step.flag { "exemple/relais" } else { "" }.into(),
+        },
+        21 => linked(TaskPatch {
+            branch: Some(if step.flag { "file" } else { "" }.into()),
+            ..Default::default()
+        }),
         _ => Command::Assign {
             task,
             to: if step.flag { human() } else { agent },

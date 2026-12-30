@@ -18,6 +18,7 @@ use std::{
 use trackstorm_app::{
     app::{Services, TrackStorm},
     files::Files,
+    github::Git,
     journal::Crash,
     settings::{SavedLocation, SavedProject, Settings, SoundChoice, ThemeChoice},
     versions::VersionSource,
@@ -25,6 +26,7 @@ use trackstorm_app::{
     worker::Timing,
 };
 use trackstorm_core::{Actor, Command, Event, Millis, Project};
+use trackstorm_git::Access;
 use trackstorm_i18n::Lang;
 use trackstorm_sound::{Cue, Sound, SoundOutput};
 use trackstorm_store::{EventFilter, Location, Store};
@@ -65,6 +67,30 @@ impl SoundOutput for Recorder {
         self.0.lock().unwrap().push(sound);
     }
     fn set_volume(&self, _: u8) {}
+}
+
+/// Un GitHub à la main du test : sa réponse, et ce qu'on lui a demandé.
+#[derive(Clone)]
+pub struct FakeGitHub {
+    pub access: Arc<Mutex<Result<(), Access>>>,
+    pub asked: Arc<Mutex<Vec<Vec<String>>>>,
+    /// Le dépôt où se trouve le dossier du projet.
+    pub folder: Arc<Mutex<Option<String>>>,
+}
+
+impl FakeGitHub {
+    fn service(&self) -> Git {
+        let (github, folder) = (self.clone(), self.folder.clone());
+        Git {
+            branches: Box::new(move |_, names| {
+                github.asked.lock().unwrap().push(names.to_vec());
+                let access = *github.access.lock().unwrap();
+                access.map(|()| demo::branches(names))
+            }),
+            repository_of: Box::new(move |_| folder.lock().unwrap().clone()),
+            every: Duration::from_secs(3_600),
+        }
+    }
 }
 
 /// Un lanceur imité : jamais de réseau ni de vraie installation pendant les tests.
@@ -155,6 +181,8 @@ pub struct Options {
     pub look_every: Duration,
     /// Ce que le lancement précédent a laissé.
     pub crash: Option<Crash>,
+    /// Le projet d'exemple a un dépôt sur GitHub, et voici si ce poste y a accès.
+    pub git: Option<Result<(), Access>>,
     /// Le lanceur qui a démarré l'application.
     pub launcher: Option<Arc<FakeLauncher>>,
 }
@@ -175,6 +203,7 @@ impl Default for Options {
             scale: 1.0,
             look_every: Duration::from_millis(20),
             crash: None,
+            git: None,
             launcher: None,
         }
     }
@@ -185,6 +214,7 @@ pub struct App {
     pub dir: tempfile::TempDir,
     pub files: FakeFiles,
     pub sounds: Recorder,
+    pub github: FakeGitHub,
     shift: Millis,
 }
 
@@ -206,7 +236,8 @@ impl App {
             ..options.settings
         };
         if options.demo {
-            demo::create(&path, NOW, options.lang != Lang::Fr);
+            let english = options.lang != Lang::Fr;
+            demo::create(&path, NOW, english, options.git.is_some());
             if options.extra > 0 {
                 demo::fill(&path, NOW, options.extra, options.journal);
             }
@@ -228,6 +259,11 @@ impl App {
         let shift = NOW - machine_time();
         let files = FakeFiles::default();
         let sounds = Recorder::default();
+        let github = FakeGitHub {
+            access: Arc::new(Mutex::new(options.git.unwrap_or(Ok(())))),
+            asked: Arc::default(),
+            folder: Arc::default(),
+        };
         let services = Services {
             settings_path: Some(settings_path),
             clock: Box::new(move || machine_time() + shift),
@@ -246,6 +282,7 @@ impl App {
             versions: options.launcher.map(|l| l as Arc<dyn VersionSource>),
             journals: Some(dir.path().join("journaux")),
             crash: options.crash,
+            git: github.service(),
         };
         let theme = match options.theme {
             ThemeChoice::Dark => egui::Theme::Dark,
@@ -264,6 +301,7 @@ impl App {
             dir,
             files,
             sounds,
+            github,
             shift,
         };
         if options.demo {

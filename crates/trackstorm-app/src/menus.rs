@@ -4,6 +4,7 @@
 use crate::{
     ask,
     card::closer_key,
+    git,
     header::{due_key, group_by_key},
     icons::{Icon, phase_glyph, priority_bars},
     motion,
@@ -25,7 +26,7 @@ use egui::{
 use std::collections::BTreeSet;
 use trackstorm_core::{
     Actor, Author, ClosingPolicy, Command, Phase, Presence, Priority, Status, Task, TaskId,
-    TaskPatch,
+    TaskPatch, github_branch_page, repository_label, suggested_branch,
 };
 use trackstorm_i18n::Lang;
 use trackstorm_sound::{Cue, Sound};
@@ -248,6 +249,7 @@ fn title(cx: &Cx<'_>, menu: &OpenMenu) -> String {
         MenuKind::Due(_) => "column.due",
         MenuKind::Group(_) => "field.group",
         MenuKind::Tags(_) => "app.tags",
+        MenuKind::Branch(_) => "column.branch",
         MenuKind::Task(_) => "app.task",
         MenuKind::GroupBy => "app.group_by",
         MenuKind::Columns => "app.shown_columns",
@@ -396,6 +398,10 @@ impl Menu<'_, '_, '_> {
             },
             MenuKind::Tags(id) => match task(id) {
                 Some(task) => self.tags(snapshot, task),
+                None => self.close = true,
+            },
+            MenuKind::Branch(id) => match task(id) {
+                Some(task) => self.branch(snapshot, task),
                 None => self.close = true,
             },
             MenuKind::Owner(ids) => self.owner(snapshot, ids),
@@ -704,6 +710,79 @@ impl Menu<'_, '_, '_> {
         }
     }
 
+    fn branch(&mut self, snapshot: &Snapshot, task: &Task) {
+        let project = &snapshot.project;
+        let lang = self.cx.lang;
+        let repository = project.repository().unwrap_or_default();
+        let name = project.branch_of(task);
+        let state = self.project.github.state(name).cloned();
+        let page = github_branch_page(repository, name)
+            .filter(|_| !name.is_empty() && state.as_ref().is_none_or(|s| s.exists));
+        if let Some(page) = page
+            && self.pick(1, Lead::Icon(Icon::Branch), lang.tr("git.see"), "", None)
+        {
+            self.follow(page);
+        }
+        let pull = state.as_ref().and_then(|s| s.pull_request.as_ref());
+        if let (Some(pull), Some(state)) = (pull, &state) {
+            let label = git::state_text(lang, state);
+            if self.pick(2, Lead::Icon(Icon::Link), &label, "", None) {
+                self.follow(format!("{repository}/pull/{}", pull.number));
+            }
+        }
+        if !name.is_empty() && self.pick(3, Lead::Icon(Icon::Copy), lang.tr("git.copy"), "", None) {
+            self.close = true;
+            self.cx.play(Cue::Press);
+            self.cx.push(Action::Copy(name.to_owned()));
+        }
+        if self.project.github.to_connect().is_some()
+            && self.pick(4, Lead::Icon(Icon::Link), lang.tr("git.connect"), "", None)
+        {
+            self.close = true;
+            git::open_connection(self.cx, self.project.slot);
+        }
+        // Le nom d'une branche terminée fait partie de ce qui a été fait.
+        if !task.status.is_open() {
+            return;
+        }
+        let mut chosen = None;
+        let own = !task.branch.is_empty();
+        if own && self.pick(5, Lead::Icon(Icon::Trash), lang.tr("git.remove"), "", None) {
+            chosen = Some(String::new());
+        }
+        if !own {
+            let name = suggested_branch(&project.prefix, task.number, &task.title);
+            let hint = lang.tr("git.suggested");
+            if self.pick(6, Lead::Icon(Icon::Plus), &name, hint, None) {
+                chosen = Some(name);
+            }
+        }
+        if let Some(name) = self.write("git.name") {
+            chosen = Some(name);
+        }
+        let parent = task.parent.and_then(|id| project.task(id));
+        if let Some(parent) = parent.filter(|_| !own && !name.is_empty()) {
+            let text = lang.tr_with("git.inherited", &[("title", &parent.title)]);
+            note(self.ui, self.cx, &text);
+        } else if name.is_empty() {
+            note(self.ui, self.cx, lang.tr("git.none"));
+        }
+        if let Some(branch) = chosen {
+            let patch = TaskPatch {
+                branch: Some(branch),
+                ..TaskPatch::default()
+            };
+            self.patch(snapshot, &[task.id], &patch);
+        }
+    }
+
+    /// Ouvre une page dans le navigateur.
+    fn follow(&mut self, page: String) {
+        self.close = true;
+        self.cx.play(Cue::Press);
+        self.ui.ctx().open_url(egui::OpenUrl::new_tab(page));
+    }
+
     /// Un champ au bas du menu, pour une valeur qui n'existe pas encore.
     fn write(&mut self, key: &'static str) -> Option<String> {
         let name = self.cx.tr(key);
@@ -743,7 +822,9 @@ impl Menu<'_, '_, '_> {
     }
 
     fn columns(&mut self) {
-        for (i, column) in Column::OPTIONAL.into_iter().enumerate() {
+        let snapshot = self.project.snapshot.clone();
+        let columns = snapshot.iter().flat_map(|s| Column::of(&s.project));
+        for (i, column) in columns.enumerate() {
             let on = !self.project.view.hidden.contains(&column);
             let label = self.cx.tr(column_key(column));
             if self.pick(i + 1, Lead::None, label, "", Some(on)) {
@@ -864,6 +945,14 @@ impl Menu<'_, '_, '_> {
             let name = snapshot.project.name.clone();
             *self.cx.screen.draft("project-name") = name;
             self.cx.screen.focus = Some(crate::dialogs::name_field());
+        }
+        let label = tr("field.repository");
+        let known = snapshot.project.repository().map(repository_label);
+        let known = known.unwrap_or_default();
+        if self.pick(5, Lead::Icon(Icon::Branch), label, known, None) {
+            self.close = true;
+            self.cx.play(Cue::Open);
+            git::open_repository(self.cx, self.project);
         }
         if let Some(dialog) = dialog {
             self.close = true;

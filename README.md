@@ -52,6 +52,19 @@ visit is in the **activity** view.
 
 ![The same project on a board, in dark mode, with the screenshots of the tasks](docs/images/en/board.png)
 
+### Share a plan
+
+The **plan** tab holds one text for the whole project: where it goes, the choices made, what is left to
+decide. An agent stays on its task and opens the plan only when you ask it to.
+
+![The plan of the project, with its steps, the choices made and what is left to decide](docs/images/en/plan.png)
+
+### Follow the branch of each task
+
+If the project has a Git repository, each task shows its **branch** and, with
+[GitHub CLI](https://cli.github.com), where its pull request is. TrackStorm only reads: it never touches the
+repository, and your token stays in GitHub CLI.
+
 ### Follow what happens on a task
 
 Each task has its **timeline**: progress reports, screenshots, questions, answers, approvals, each with

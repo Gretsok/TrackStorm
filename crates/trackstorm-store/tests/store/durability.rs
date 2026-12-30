@@ -127,15 +127,17 @@ fn a_store_can_live_in_another_thread() {
     assert_send::<Location>();
 }
 
-/// Un vrai projet du format 1, écrit par la version qui le créait.
+/// Un vrai projet d'un ancien format, écrit par la version qui le créait.
+fn old_project(format: i64) -> Place {
+    let place = sqlite();
+    let data = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data");
+    std::fs::copy(format!("{data}/format-{format}.trackstorm"), &place.url).unwrap();
+    place
+}
+
 #[test]
 fn a_project_of_the_first_format_is_updated_without_loss() {
-    let place = sqlite();
-    let old = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/data/format-1.trackstorm"
-    );
-    std::fs::copy(old, &place.url).unwrap();
+    let place = old_project(1);
     assert!(matches!(
         Store::open(&place.location),
         Err(StoreError::OutdatedSchema { found: 1 })
@@ -162,6 +164,34 @@ fn a_project_of_the_first_format_is_updated_without_loss() {
         Store::open(&copy),
         Err(StoreError::OutdatedSchema { found: 1 })
     ));
+}
+
+#[test]
+fn a_project_of_the_second_format_gains_a_plan_and_branches() {
+    let place = old_project(2);
+    assert!(matches!(
+        Store::open(&place.location),
+        Err(StoreError::OutdatedSchema { found: 2 })
+    ));
+    Store::upgrade_format(&place.location).unwrap();
+    let mut store = Store::open(&place.location).unwrap();
+    let project = store.project();
+    let task = project.task_by_number(1).unwrap();
+    assert_eq!((project.plan.as_ref(), &project.repository), (None, &None));
+    assert_eq!(
+        (task.branch.as_str(), task.group.as_str()),
+        ("", "Stockage")
+    );
+    let report = task.last_report.as_ref().unwrap();
+    assert_eq!(report.text, "La file est écrite sur le disque");
+    let task = task.id;
+    assert!(store.image(1).unwrap().is_some());
+
+    let repository = "exemple/relais".to_owned();
+    run(&mut store, &lea(), Command::LinkRepository { repository });
+    run(&mut store, &lea(), claim(task));
+    let branch = &store.project().task(task).unwrap().branch;
+    assert_eq!(branch, "smtp-1-conserver-la-file");
 }
 
 /// Un projet neuf, ou rendu par une sauvegarde, change de mode à sa première ouverture. Un autre

@@ -53,6 +53,10 @@ pub enum Refusal {
     Cycle(TaskId),
     InvalidDate(String),
     InvalidPrefix,
+    /// Ni une adresse de dépôt, ni un simple nom.
+    InvalidRepository,
+    /// Git, ou un terminal, comprendrait mal ce nom de branche.
+    InvalidBranch,
     /// La question a déjà sa réponse, ou a été retirée.
     QuestionClosed(i64),
     /// Cet agent est parti : il ne verrait pas la demande.
@@ -105,6 +109,8 @@ pub enum TextField {
     Comment,
     Message,
     Caption,
+    Plan,
+    Branch,
 }
 
 impl TextField {
@@ -117,7 +123,7 @@ impl TextField {
             Self::Group => 60,
             Self::Name | Self::Label | Self::Option => 120,
             Self::Caption => 300,
-            Self::Title => 200,
+            Self::Title | Self::Branch => 200,
             Self::Criterion | Self::Scope | Self::Link => 500,
             Self::Reason | Self::NextStep | Self::Question | Self::Limits | Self::Comment => 1_000,
             Self::Note
@@ -128,6 +134,7 @@ impl TextField {
             | Self::Message => 2_000,
             Self::Goal => 4_000,
             Self::Description => 10_000,
+            Self::Plan => 20_000,
         }
     }
 }

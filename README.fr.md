@@ -53,6 +53,19 @@ prendre, et ce qui est arrivé depuis votre dernière visite est dans **Activit�
 
 ![Le même projet en Kanban, dans le thème sombre, avec les captures des tâches](docs/images/fr/board.png)
 
+### Partager un plan
+
+L'onglet **Plan** garde un seul texte pour tout le projet : où il va, les choix faits, ce qui reste à
+décider. Un agent reste sur sa tâche et ne l'ouvre que si vous le lui demandez.
+
+![Le plan du projet, avec ses étapes, les choix faits et ce qui reste à décider](docs/images/fr/plan.png)
+
+### Suivre la branche de chaque tâche
+
+Si le projet a un dépôt Git, chaque tâche montre sa **branche** et, avec
+[GitHub CLI](https://cli.github.com), où en est sa demande de fusion. TrackStorm lit seulement : il ne touche
+jamais au dépôt, et votre token reste dans GitHub CLI.
+
 ### Suivre ce qui se passe sur une tâche
 
 Chaque tâche a sa **timeline** : comptes rendus, captures, questions, réponses, validations, chacun avec

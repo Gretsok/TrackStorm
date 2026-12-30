@@ -8,6 +8,7 @@ mod execute;
 mod id;
 mod model;
 mod refusal;
+mod repository;
 mod view;
 
 pub use command::*;
@@ -19,4 +20,8 @@ pub use execute::{
 pub use id::*;
 pub use model::*;
 pub use refusal::*;
+pub use repository::{
+    github_branch_page, github_repository, name_tells, normalize_repository, repository_label,
+    suggested_branch,
+};
 pub use view::{Expected, InboxItem, Phase, fold};

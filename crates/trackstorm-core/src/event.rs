@@ -29,6 +29,8 @@ pub enum Field {
     Criterion,
     Requires,
     Related,
+    Repository,
+    Branch,
 }
 
 /// Un champ modifié. Une valeur vide : ajouté, ou retiré.
@@ -76,6 +78,12 @@ pub enum EventBody {
         changes: Vec<FieldChange>,
         reason: String,
     },
+    /// Une version du plan partagé, en entier : on peut toujours la retrouver. Aucune liste ne la
+    /// montre, car une IA ne lit le plan que si on le lui demande.
+    PlanWritten {
+        text: String,
+        reason: String,
+    },
     SessionRegistered {
         session: SessionId,
     },
@@ -91,6 +99,9 @@ pub enum EventBody {
         scope: String,
         from: Option<Author>,
         reason: String,
+        /// La branche, si elle vient d'être donnée.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        branch: String,
     },
     Joined {
         scope: String,
@@ -172,6 +183,7 @@ impl EventBody {
         match self {
             Self::ProjectCreated { .. } => "project_created",
             Self::ProjectChanged { .. } => "project_changed",
+            Self::PlanWritten { .. } => "plan_written",
             Self::SessionRegistered { .. } => "session_registered",
             Self::TaskCreated { .. } => "task_created",
             Self::TaskChanged { .. } => "task_changed",
@@ -195,9 +207,10 @@ impl EventBody {
         }
     }
 
-    pub const KINDS: [&'static str; 22] = [
+    pub const KINDS: [&'static str; 23] = [
         "project_created",
         "project_changed",
+        "plan_written",
         "session_registered",
         "task_created",
         "task_changed",

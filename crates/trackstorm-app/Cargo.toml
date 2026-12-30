@@ -24,6 +24,7 @@ serde.workspace = true
 sys-locale = "0.3"
 toml.workspace = true
 trackstorm-core.workspace = true
+trackstorm-git.workspace = true
 trackstorm-i18n.workspace = true
 trackstorm-image.workspace = true
 trackstorm-sound.workspace = true

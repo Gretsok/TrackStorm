@@ -32,7 +32,16 @@ impl View<'_> {
         }
         let policy = policy_text(self.phrases.lang, project.policy);
         let (name, colon) = (self.tr("field.policy"), self.colon());
-        writeln!(self.out, "{name}{colon}{policy}")
+        writeln!(self.out, "{name}{colon}{policy}")?;
+        self.field("field.repository", project.repository().unwrap_or_default())
+    }
+
+    pub fn plan(&mut self) -> Result<()> {
+        let Some(plan) = &self.phrases.project.plan else {
+            return writeln!(self.out, "{}", self.tr("cli.plan_none"));
+        };
+        let by = self.phrases.author(&plan.by);
+        writeln!(self.out, "{}\n\n{by}, {}", plan.text, self.ago(plan.at))
     }
 
     pub fn status(&mut self) -> Result<()> {
@@ -204,6 +213,9 @@ impl View<'_> {
         self.field("field.due", task.due.as_deref().unwrap_or_default())?;
         let tags: Vec<_> = task.tags.iter().map(String::as_str).collect();
         self.field("field.tag", &tags.join(", "))?;
+        if project.repository().is_some() {
+            self.field("field.branch", project.branch_of(task))?;
+        }
         for id in &task.requires {
             self.field("field.requires", &self.named(*id))?;
         }

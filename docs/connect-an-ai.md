@@ -85,9 +85,32 @@ An instruction can be forgotten, a hook can't. In `.claude/settings.json`:
 - At the end of a turn, if a task in progress doesn't say where to pick up, the AI is reminded **once**.
 - If something goes wrong, the hook always lets Claude continue or stop.
 
+## The shared plan
+
+An AI stays on its task: it doesn't read the plan of the project on its own. Ask for it, in your own words
+("first read the plan of the project in TrackStorm") or with the **Copy for an AI** button of the **Plan**
+tab. It can also write it, if you ask.
+
+## Branches and GitHub
+
+If the AI works in a Git repository, TrackStorm finds it and gives each task its branch, named after it:
+`smtp-42-read-the-replies`. The AI creates it and works on it; TrackStorm itself never touches the
+repository. To point to another repository, or to follow none: **Git repository**, in the project menu.
+
+To show where each branch is, the app goes through [GitHub CLI](https://cli.github.com), on your computer.
+Install it, then run once:
+
+```
+gh auth login
+```
+
+It offers to use your browser or to paste a token. Each person does it on their own computer: nothing about
+this connection enters the project. The branches of a repository that isn't on `github.com` have their name,
+but not their state.
+
 ## What an AI can't do
 
 Answering a question, approving, sending back, reopening, assigning a task, removing a text or a
-screenshot, or changing who approves: these only exist in the app and in `trackstorm-cli`. An AI with a
+screenshot, or changing who approves or the project's repository: these only exist in the app and in `trackstorm-cli`. An AI with a
 terminal can technically run `trackstorm-cli`: its instructions forbid it, and the journal keeps the name
 given. For a real lock, deny that command in your client's permissions.

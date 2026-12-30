@@ -17,6 +17,7 @@ fini que vérifié en vrai, et ce qui n'a pas pu être vérifié est écrit ici.
 | 6 · Confort | Filtres, sons, langues, fluidité | 5 |
 | 7 · Équipe | Partager un projet par PostgreSQL | 5 |
 | 8 · Publication | Télécharger une version | 6, 7 |
+| 9 · Plan et branches | Partager un plan, suivre la branche de chaque tâche | 5 |
 
 Le jalon 3 est le vrai test de l'idée : si les agents ne notent pas d'eux-mêmes, on corrige avant de
 dessiner quoi que ce soit.
@@ -150,6 +151,20 @@ finalité ont leur réponse à l'écran.
 - [ ] Une mise à jour téléchargée depuis GitHub, sur chaque système : possible une fois le lanceur publié
 - [ ] Versions signées (Windows, macOS)
 
+## 9 · Plan et branches
+Demande du mainteneur, 29 décembre 2026.
+- [x] Plan partagé : écran, terminal, `plan_read` et `plan_write` ; versions précédentes gardées
+- [x] Une IA reste sur sa tâche : elle n'ouvre le plan que si on le lui demande
+- [x] Dépôt trouvé par le serveur MCP, ou donné par une personne ; rien ne s'affiche sans dépôt
+- [x] Branche nommée quand la tâche démarre ; colonne, Kanban, fiche, menu
+- [x] État sur GitHub lu par GitHub CLI, essayé avec le vrai dépôt de TrackStorm
+- [x] Icône et marche à suivre quand le poste n'a pas accès à GitHub
+- [x] Essayé avec deux vraies IA : la première a travaillé sur la branche donnée sans ouvrir le plan ;
+      la seconde, priée de le mettre à jour, l'a lu puis réécrit en disant pourquoi
+
+**Pas vérifié** : `gh auth login` avec un token sur un poste neuf ; GitHub Enterprise et GitLab (le nom de
+la branche s'affiche, pas son état).
+
 ## Risques
 | Risque | Ce qu'on fait |
 |---|---|
@@ -178,4 +193,6 @@ finalité ont leur réponse à l'écran.
 | Code d'ArchiBald | Copié, pas partagé | Ne pas toucher à un dépôt publié | Décidé |
 | Décisions données à l'IA | Les cinq dernières | Une seule ne suffisait pas : la précédente était perdue | Décidé |
 | Phrases communes | `trackstorm-text` | Une même chose se dit pareil au terminal, à l'IA et dans l'application | Décidé |
+| Plan partagé | Un seul texte par projet, lu sur demande | Demande du mainteneur, 29 décembre 2026 | Décidé |
+| Connexion à GitHub | GitHub CLI, sur chaque poste | TrackStorm n'a aucun token à garder | Décidé |
 | Lanceur de versions | Repris, sans figer un projet sur une version | Les mises à jour se proposent dans la fenêtre ; TrackStorm ouvre plusieurs projets à la fois | Décidé |

@@ -354,6 +354,75 @@ fn a_redacted_text_is_nowhere_left() {
 }
 
 #[test]
+fn the_plan_the_repository_and_the_branches_are_kept() {
+    for place in places() {
+        let mut store = create(&place);
+        let a = register(&mut store, "A");
+        let write = |text: &str, expected| Command::WritePlan {
+            text: text.into(),
+            expected,
+            reason: "La suite".into(),
+        };
+        run(&mut store, &a, write("# Plan\n1. « La file »", None));
+        let repository = "git@github.com:exemple/relais.git".into();
+        run(&mut store, &a, Command::LinkRepository { repository });
+        let task = create_task(&mut store, &a, new_task("La file"));
+        run(&mut store, &a, claim(task));
+        let mut fresh = Store::open(&place.location).unwrap();
+        assert_eq!(fresh.project(), store.project());
+        let project = fresh.project();
+        assert_eq!(project.task(task).unwrap().branch, "smtp-1-la-file");
+        let seq = project.plan.as_ref().unwrap().seq;
+        run(&mut fresh, &lea(), write("", Some(seq)));
+        run(
+            &mut fresh,
+            &lea(),
+            Command::LinkRepository {
+                repository: String::new(),
+            },
+        );
+        let again = Store::open(&place.location).unwrap();
+        let project = again.project();
+        assert_eq!(
+            (&project.plan, project.repository.as_deref()),
+            (&None, Some(""))
+        );
+        let events = all_events(&mut fresh);
+        assert!(events.iter().any(|e| matches!(
+            &e.body,
+            EventBody::PlanWritten { text, .. } if text.starts_with("# Plan")
+        )));
+    }
+}
+
+/// Un secret mis dans un titre passe aussi dans la branche, écrit autrement.
+#[test]
+fn a_redacted_text_leaves_the_branch_and_the_plan_too() {
+    for place in places() {
+        let mut store = create(&place);
+        let a = register(&mut store, "A");
+        let link = |name: &str| Command::LinkRepository {
+            repository: name.into(),
+        };
+        run(&mut store, &a, link("exemple/Hunter-2042"));
+        let task = create_task(&mut store, &a, new_task("Avec Hunter 2042"));
+        run(&mut store, &a, claim(task));
+        let plan = Command::WritePlan {
+            text: "Mot de passe : Hunter 2042".into(),
+            expected: None,
+            reason: String::new(),
+        };
+        run(&mut store, &a, plan);
+        store.redact(&lea(), "Hunter 2042", "").unwrap();
+        let events = all_events(&mut store);
+        let written = format!("{:?}{events:?}", store.project()).to_lowercase();
+        assert!(!written.contains("hunter"), "{written}");
+        assert_eq!(store.project().repository(), None);
+        assert!(Store::open(&place.location).is_ok());
+    }
+}
+
+#[test]
 fn a_word_of_the_format_can_be_redacted_without_harm() {
     for place in places() {
         let mut store = create(&place);
