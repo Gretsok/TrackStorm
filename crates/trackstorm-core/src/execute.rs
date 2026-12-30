@@ -1,7 +1,7 @@
 //! La seule porte d'entrée des modifications : une commande, son auteur et l'heure donnent un
 //! nouvel état et ses événements, ou un refus expliqué. Rien n'est modifié en cas de refus.
 
-use crate::{command::*, event::*, id::*, model::*, refusal::*};
+use crate::{command::*, event::*, id::*, model::*, refusal::*, repository::*};
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
@@ -61,6 +61,8 @@ pub fn create_project(
         name: name.clone(),
         prefix,
         goal: optional(TextField::Goal, goal)?,
+        plan: None,
+        repository: None,
         policy: ClosingPolicy::default(),
         created_at: now,
         next_task: 1,
@@ -137,6 +139,16 @@ fn group_name(text: &str) -> Result<String> {
     optional(TextField::Group, &text)
 }
 
+fn branch_name(text: &str) -> Result<String> {
+    let text = text.trim();
+    let name = text.strip_prefix("refs/heads/").unwrap_or(text);
+    // Avant tout nettoyage : un nom changé en silence désignerait une autre branche.
+    if !name.is_empty() && !valid_branch(name) {
+        return Err(Refusal::InvalidBranch);
+    }
+    optional(TextField::Branch, name)
+}
+
 fn at_most(count: usize, max: usize) -> Result {
     if count > max {
         return Err(Refusal::TooMany { max });
@@ -201,6 +213,12 @@ impl Edit {
                 policy,
                 reason,
             } => self.change_project(name.as_deref(), goal.as_deref(), *policy, reason),
+            Command::WritePlan {
+                text,
+                expected,
+                reason,
+            } => self.write_plan(text, *expected, reason),
+            Command::LinkRepository { repository } => self.link_repository(repository),
             Command::CreateTasks(tasks) => self.create_tasks(tasks),
             Command::UpdateTask {
                 task,
@@ -212,7 +230,8 @@ impl Edit {
                 task,
                 scope,
                 reason,
-            } => self.claim(*task, scope, reason),
+                branch,
+            } => self.claim(*task, scope, reason, branch),
             Command::Join { task, scope } => self.join(*task, scope),
             Command::Assign { task, to, reason } => self.assign(*task, to, reason),
             Command::Release { task, handoff } => self.release(*task, handoff),
@@ -397,6 +416,62 @@ impl Edit {
         Ok(())
     }
 
+    fn write_plan(&mut self, text: &str, expected: Option<Seq>, reason: &str) -> Result {
+        let text = optional(TextField::Plan, text)?;
+        // Une personne peut le retirer ; une IA qui n'a rien à écrire s'est trompée.
+        if text.is_empty() && !self.is_human() {
+            return Err(Refusal::Empty(TextField::Plan));
+        }
+        let plan = self.project().plan.as_ref();
+        let current = plan.map_or(0, |p| p.seq);
+        match expected {
+            Some(read) if read != current => return Err(Refusal::RevisionConflict { current }),
+            None if plan.is_some() => return Err(Refusal::RevisionRequired { current }),
+            _ => {}
+        }
+        if plan.map_or("", |p| &p.text) == text {
+            return Ok(());
+        }
+        let reason = if plan.is_some() {
+            self.reason_from_agent(reason)?
+        } else {
+            optional(TextField::Reason, reason)?
+        };
+        let written = self.stamp(text.clone());
+        self.out.project.plan = Some(written).filter(|p| !p.text.is_empty());
+        self.record_by(
+            self.me.clone(),
+            None,
+            EventBody::PlanWritten { text, reason },
+        );
+        Ok(())
+    }
+
+    /// Une IA dit quel est le dépôt tant que personne ne l'a fait ; ensuite, il est aux personnes.
+    fn link_repository(&mut self, repository: &str) -> Result {
+        let repository = normalize_repository(repository).ok_or(Refusal::InvalidRepository)?;
+        let repository = optional(TextField::Link, &repository)?;
+        let known = self.project().repository.clone();
+        if known.is_some() || repository.is_empty() {
+            self.human_only(HumanGesture::ChangeProject)?;
+        }
+        if known.as_ref() == Some(&repository) {
+            return Ok(());
+        }
+        self.out.project.repository = Some(repository.clone());
+        let body = EventBody::ProjectChanged {
+            changes: vec![FieldChange {
+                field: Field::Repository,
+                number: None,
+                before: known.unwrap_or_default(),
+                after: repository,
+            }],
+            reason: String::new(),
+        };
+        self.record_by(self.me.clone(), None, body);
+        Ok(())
+    }
+
     // --- Tâches ---
 
     fn create_tasks(&mut self, tasks: &[NewTask]) -> Result {
@@ -477,6 +552,7 @@ impl Edit {
             resume_point: None,
             summary: None,
             last_report: None,
+            branch: String::new(),
         };
         let id = task.id;
         self.out.project.next_task += 1;
@@ -620,6 +696,10 @@ impl Edit {
             let name = |p: Priority| format!("{p:?}");
             changes.add(Field::Priority, &name(task.priority), &name(priority));
             task.priority = priority;
+        }
+        if let Some(branch) = &patch.branch {
+            let branch = branch_name(branch)?;
+            changes.replace(Field::Branch, &mut task.branch, branch);
         }
         let priority_changed = task.priority != before.priority;
         if let Some(due) = &patch.due {
@@ -799,8 +879,9 @@ impl Edit {
         });
     }
 
-    fn claim(&mut self, id: TaskId, scope: &str, reason: &str) -> Result {
+    fn claim(&mut self, id: TaskId, scope: &str, reason: &str, branch: &str) -> Result {
         let task = self.task(id)?.clone();
+        let branch = branch_name(branch)?;
         let scope = optional(TextField::Scope, scope)?;
         let mut reason = optional(TextField::Reason, reason)?;
         match task.status {
@@ -816,7 +897,11 @@ impl Edit {
         let from = task.owner().map(|p| p.who.clone());
         if from.as_ref() == Some(&self.me) {
             if task.status == Status::InProgress {
-                return Ok(());
+                let patch = TaskPatch {
+                    branch: Some(branch).filter(|b| !b.is_empty()),
+                    ..TaskPatch::default()
+                };
+                return self.update_task(id, &patch, None, "");
             }
             // Confiée à cette personne, qui la démarre : rien à reprendre.
         } else if let Some(owner) = task.owner() {
@@ -854,7 +939,13 @@ impl Edit {
             self.end_participation(id, &me, Ending::Promoted);
             self.start_participation(id, me.clone(), Role::Owner, scope.clone());
         }
-        self.change(id, |t| t.status = Status::InProgress);
+        let branch = self.branch_to_start(&task, branch);
+        self.change(id, |t| {
+            t.status = Status::InProgress;
+            if !branch.is_empty() {
+                t.branch.clone_from(&branch);
+            }
+        });
         let from = from.filter(|f| *f != self.me);
         self.record(
             id,
@@ -862,9 +953,22 @@ impl Edit {
                 scope,
                 from,
                 reason,
+                branch,
             },
         );
         Ok(())
+    }
+
+    /// La branche à noter en prenant `task` ; vide si elle en a déjà une qui convient.
+    fn branch_to_start(&self, task: &Task, given: String) -> String {
+        let project = self.project();
+        match project.branch_of(task) {
+            "" if given.is_empty() && project.repository().is_some() => {
+                suggested_branch(&project.prefix, task.number, &task.title)
+            }
+            known if given == known => String::new(),
+            _ => given,
+        }
     }
 
     fn join(&mut self, id: TaskId, scope: &str) -> Result {

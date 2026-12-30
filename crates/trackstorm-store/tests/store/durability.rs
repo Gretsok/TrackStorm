@@ -56,6 +56,37 @@ fn a_newer_format_is_refused_even_while_open() {
     ));
 }
 
+/// Le lanceur choisit d'après lui la version à démarrer, avant que personne n'ouvre le projet.
+#[test]
+fn the_format_is_read_whatever_it_is_and_nothing_else_changes() {
+    let place = sqlite();
+    drop(create(&place));
+    assert_eq!(
+        Store::read_format(&place.location).unwrap(),
+        trackstorm_store::FORMAT
+    );
+    tamper(&place, "UPDATE schema_version SET version = 99");
+    let before = std::fs::read(&place.url).unwrap();
+    assert_eq!(Store::read_format(&place.location).unwrap(), 99);
+    assert_eq!(std::fs::read(&place.url).unwrap(), before);
+
+    let old = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/data/format-1.trackstorm"
+    );
+    assert_eq!(
+        Store::read_format(&Location::Sqlite(old.into())).unwrap(),
+        1
+    );
+
+    let place = sqlite();
+    std::fs::write(&place.url, "Mes notes").unwrap();
+    assert!(Store::read_format(&place.location).is_err());
+    std::fs::remove_file(&place.url).unwrap();
+    assert!(Store::read_format(&place.location).is_err());
+    assert!(!std::path::Path::new(&place.url).exists());
+}
+
 #[test]
 fn hostile_schemas_and_contents_are_refused() {
     for sql in [
@@ -96,15 +127,17 @@ fn a_store_can_live_in_another_thread() {
     assert_send::<Location>();
 }
 
-/// Un vrai projet du format 1, écrit par la version qui le créait.
+/// Un vrai projet d'un ancien format, écrit par la version qui le créait.
+fn old_project(format: i64) -> Place {
+    let place = sqlite();
+    let data = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data");
+    std::fs::copy(format!("{data}/format-{format}.trackstorm"), &place.url).unwrap();
+    place
+}
+
 #[test]
 fn a_project_of_the_first_format_is_updated_without_loss() {
-    let place = sqlite();
-    let old = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/data/format-1.trackstorm"
-    );
-    std::fs::copy(old, &place.url).unwrap();
+    let place = old_project(1);
     assert!(matches!(
         Store::open(&place.location),
         Err(StoreError::OutdatedSchema { found: 1 })
@@ -131,6 +164,34 @@ fn a_project_of_the_first_format_is_updated_without_loss() {
         Store::open(&copy),
         Err(StoreError::OutdatedSchema { found: 1 })
     ));
+}
+
+#[test]
+fn a_project_of_the_second_format_gains_a_plan_and_branches() {
+    let place = old_project(2);
+    assert!(matches!(
+        Store::open(&place.location),
+        Err(StoreError::OutdatedSchema { found: 2 })
+    ));
+    Store::upgrade_format(&place.location).unwrap();
+    let mut store = Store::open(&place.location).unwrap();
+    let project = store.project();
+    let task = project.task_by_number(1).unwrap();
+    assert_eq!((project.plan.as_ref(), &project.repository), (None, &None));
+    assert_eq!(
+        (task.branch.as_str(), task.group.as_str()),
+        ("", "Stockage")
+    );
+    let report = task.last_report.as_ref().unwrap();
+    assert_eq!(report.text, "La file est écrite sur le disque");
+    let task = task.id;
+    assert!(store.image(1).unwrap().is_some());
+
+    let repository = "exemple/relais".to_owned();
+    run(&mut store, &lea(), Command::LinkRepository { repository });
+    run(&mut store, &lea(), claim(task));
+    let branch = &store.project().task(task).unwrap().branch;
+    assert_eq!(branch, "smtp-1-conserver-la-file");
 }
 
 /// Un projet neuf, ou rendu par une sauvegarde, change de mode à sa première ouverture. Un autre

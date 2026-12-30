@@ -3,9 +3,6 @@
 
 use crate::semver::Version;
 
-/// Section du numéro de version, commun à toutes les crates.
-const WORKSPACE: &str = "[workspace.package]";
-
 /// Métadonnées de publication de l'application, dans le `Cargo.toml` racine.
 pub const METADATA: &str = "[workspace.metadata.trackstorm]";
 
@@ -41,12 +38,12 @@ fn find_text(manifest: &str, section: &str, key: &str) -> Result<(usize, String)
     Ok((index, text.to_owned()))
 }
 
-pub fn version(manifest: &str) -> Result<Version, String> {
-    find_text(manifest, WORKSPACE, "version")?.1.parse()
+pub fn version(manifest: &str, section: &str) -> Result<Version, String> {
+    find_text(manifest, section, "version")?.1.parse()
 }
 
 pub fn repository(manifest: &str) -> Result<String, String> {
-    Ok(find_text(manifest, WORKSPACE, "repository")?
+    Ok(find_text(manifest, "[workspace.package]", "repository")?
         .1
         .trim_end_matches('/')
         .to_owned())
@@ -62,8 +59,8 @@ fn replace_line(manifest: &str, at: usize, line: String) -> String {
     text
 }
 
-pub fn set_version(manifest: &str, version: &Version) -> Result<String, String> {
-    let (at, _) = find_text(manifest, WORKSPACE, "version")?;
+pub fn set_version(manifest: &str, section: &str, version: &Version) -> Result<String, String> {
+    let (at, _) = find_text(manifest, section, "version")?;
     Ok(replace_line(
         manifest,
         at,
@@ -84,6 +81,11 @@ pub fn set_published_format(manifest: &str, format: i64) -> Result<String, Strin
     Ok(replace_line(manifest, at, format!("format = {format}")))
 }
 
+/// Version la plus ancienne du lanceur qui sait démarrer l'application.
+pub fn min_launcher(manifest: &str) -> Result<Version, String> {
+    find_text(manifest, METADATA, "min_launcher")?.1.parse()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -99,24 +101,36 @@ repository = "https://github.com/owner/repo/"
 [workspace.metadata.trackstorm]
 # Commentaire gardé.
 format = 3
+min_launcher = "0.1.0"
 
 [workspace.dependencies]
 version = "not this one"
 "#;
 
+    const WORKSPACE: &str = "[workspace.package]";
+
     #[test]
     fn reads_the_workspace_fields() {
-        assert_eq!(version(MANIFEST).unwrap().to_string(), "0.1.0");
+        assert_eq!(version(MANIFEST, WORKSPACE).unwrap().to_string(), "0.1.0");
         assert_eq!(
             repository(MANIFEST).unwrap(),
             "https://github.com/owner/repo"
         );
         assert_eq!(published_format(MANIFEST).unwrap(), 3);
+        assert_eq!(min_launcher(MANIFEST).unwrap().to_string(), "0.1.0");
+    }
+
+    #[test]
+    fn reads_a_crate_version() {
+        let launcher = "[package]\nname = \"l\"\nversion = \"1.2.0\"\n\n[dependencies]\n";
+        assert_eq!(version(launcher, "[package]").unwrap().to_string(), "1.2.0");
+        let next = set_version(launcher, "[package]", &"1.3.0".parse().unwrap()).unwrap();
+        assert_eq!(next, launcher.replace("1.2.0", "1.3.0"));
     }
 
     #[test]
     fn changes_only_the_line_concerned() {
-        let next = set_version(MANIFEST, &"0.2.0".parse().unwrap()).unwrap();
+        let next = set_version(MANIFEST, WORKSPACE, &"0.2.0".parse().unwrap()).unwrap();
         assert_eq!(
             next,
             MANIFEST.replace("version = \"0.1.0\"", "version = \"0.2.0\"")
@@ -127,9 +141,9 @@ version = "not this one"
 
     #[test]
     fn says_what_is_missing() {
-        assert!(version("[workspace]\nversion = \"1.0.0\"\n").is_err());
+        assert!(version("[workspace]\nversion = \"1.0.0\"\n", WORKSPACE).is_err());
         assert!(repository(MANIFEST.replace("repository", "homepage").as_str()).is_err());
-        assert!(version("[workspace.package]\nversion = 1\n").is_err());
+        assert!(version("[workspace.package]\nversion = 1\n", WORKSPACE).is_err());
         assert!(published_format("[workspace.metadata.trackstorm]\nformat = \"x\"\n").is_err());
     }
 }

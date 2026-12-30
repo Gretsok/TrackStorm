@@ -146,8 +146,30 @@ impl<'a> View<'a> {
         all.map(|o| self.phrases.obstacle(o)).collect()
     }
 
+    /// La branche de la tâche, si le projet a un dépôt.
+    pub fn branch(&self, task: &'a Task) -> Option<&'a str> {
+        self.project().repository()?;
+        Some(self.project().branch_of(task)).filter(|b| !b.is_empty())
+    }
+
+    /// Le plan partagé, en entier.
+    pub fn plan(&self) -> Value {
+        let project = self.project();
+        let fields =
+            Fields::default().add("project", format!("{} ({})", project.name, project.prefix));
+        match &project.plan {
+            Some(plan) => fields
+                .add("plan", plan.text.as_str())
+                .add("revision", plan.seq)
+                .add("written_by", self.person(&plan.by))
+                .add("when", self.ago(plan.at)),
+            None => fields.add("note", "Nobody has written a plan yet."),
+        }
+        .json()
+    }
+
     /// Une tâche dans une liste.
-    pub fn line(&self, task: &Task) -> Value {
+    pub fn line(&self, task: &'a Task) -> Value {
         let waiting = match task.status {
             Status::Todo => self.obstacles(self.project().obstacles_to_start(task)),
             _ => Vec::new(),
@@ -169,6 +191,7 @@ impl<'a> View<'a> {
             .add("due", task.due.as_deref())
             .add("tags", tags)
             .add("parent", task.parent.map(|id| self.project().task_ref(id)))
+            .add("branch", self.branch(task))
             .json()
     }
 
@@ -275,7 +298,7 @@ impl<'a> View<'a> {
     }
 
     /// Tout ce qu'il faut pour commencer ou reprendre la tâche.
-    pub fn task(&self, task: &Task, texts: Texts, full: bool) -> Value {
+    pub fn task(&self, task: &'a Task, texts: Texts, full: bool) -> Value {
         if full {
             return self.task_cut_at(task, texts, usize::MAX);
         }
@@ -286,7 +309,7 @@ impl<'a> View<'a> {
         self.task_cut_at(task, texts, SHORT_EXCERPT)
     }
 
-    fn task_cut_at(&self, task: &Task, texts: Texts, max: usize) -> Value {
+    fn task_cut_at(&self, task: &'a Task, texts: Texts, max: usize) -> Value {
         let full = max == usize::MAX;
         let lines = |events: &[Event], max| -> Vec<_> {
             events.iter().map(|e| self.event(e, max)).collect()
@@ -361,6 +384,8 @@ impl<'a> View<'a> {
             .add("priority", format!("{:?}", task.priority))
             .add("due", task.due.as_deref())
             .add("tags", tags)
+            .add("branch", self.branch(task))
+            .add("repository", project.repository())
             .add("revision", task.revision)
             .add("description", task.description.as_str())
             .add("parent", task.parent.map(|id| self.named(id)))

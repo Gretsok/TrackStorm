@@ -7,6 +7,48 @@ suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de
 
 ## [Non publié]
 
+## [0.2.0] - 2026-12-30
+
+### Ajouts
+
+- **Un projet peut avoir un plan partagé.** Un nouvel onglet « Plan » garde un seul texte pour tout le
+  monde : où va le projet, les choix faits, ce qui reste à décider. Une IA reste sur sa tâche : elle ne lit
+  le plan, ou ne l'écrit, que si vous le lui demandez. Les versions précédentes sont gardées, et vous pouvez
+  en reprendre une. En ligne de commande : `plan`.
+- **Chaque tâche a sa branche Git.** Si le projet a un dépôt, le tableau, le Kanban et la fiche montrent la
+  branche, et l'IA est priée d'y travailler. Un clic l'ouvre sur GitHub, copie son nom ou le change. Sans
+  dépôt, rien ne parle de branches. TrackStorm trouve le dépôt tout seul quand une IA y travaille ; vous
+  pouvez aussi le donner, « Dépôt Git » dans le menu du projet.
+- **Voyez où en est chaque branche sur GitHub** : envoyée ou non, et sa demande de fusion (en brouillon,
+  ouverte, fusionnée ou fermée). Si cet ordinateur n'a pas accès à GitHub, une petite icône à côté de la
+  branche explique comment se connecter avec GitHub CLI, par le navigateur ou avec un token. La connexion
+  reste sur votre ordinateur : TrackStorm ne voit jamais le token.
+- **TrackStorm se met à jour depuis sa fenêtre.** Quand une nouvelle version paraît, il la propose en bas du
+  menu ; vous l'installez d'un clic et elle sert à la prochaine ouverture. « Versions de TrackStorm », dans
+  les réglages, montre celles qui sont installées, permet de revenir à une ancienne et de couper la
+  recherche quotidienne. Il faut pour cela télécharger une fois le nouveau lanceur, puis reconnecter votre
+  IA : l'adresse de `trackstorm-mcp` change une dernière fois.
+- **Si TrackStorm plante, il le dit au lancement suivant.** Il montre le journal de ce qui s'est passé et
+  peut ouvrir une page GitHub déjà remplie pour le signaler. Rien ne part tout seul : le journal reste sur
+  votre ordinateur, sans nom ni emplacement de projet, mais le message d'un plantage peut en citer. Les
+  derniers journaux s'ouvrent depuis les réglages, « Journaux de l'application ».
+
+### Changements
+
+- Les projets changent de format. TrackStorm propose de mettre à jour les vôtres quand vous les ouvrez, et
+  en garde une copie ; les versions plus anciennes ne peuvent ensuite plus les ouvrir.
+
+### Corrections
+
+- Si TrackStorm ne peut pas ouvrir sa fenêtre, il dit pourquoi. Il se fermait sans un mot.
+- Si TrackStorm ne peut plus rien enregistrer, il le dit aussitôt. Vos gestes se perdaient sans que rien ne
+  le montre.
+
+### Sécurité
+
+- Sous Linux, deux composants qui servent aux lecteurs d'écran sont mis à jour : un autre programme de
+  l'ordinateur pouvait épuiser la mémoire de TrackStorm.
+
 ## [0.1.1] - 2026-12-29
 
 ### Corrections
@@ -52,6 +94,7 @@ suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de
   tout son historique.
 - **Une ligne de commande** pour les mêmes gestes, et pour copier ou restaurer un projet.
 
-[Non publié]: https://github.com/Gretsok/TrackStorm/compare/v0.1.1...HEAD
+[Non publié]: https://github.com/Gretsok/TrackStorm/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Gretsok/TrackStorm/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/Gretsok/TrackStorm/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Gretsok/TrackStorm/releases/tag/v0.1.0

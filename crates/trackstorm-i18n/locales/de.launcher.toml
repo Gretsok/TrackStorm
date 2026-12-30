@@ -1,0 +1,90 @@
+# Versionen von TrackStorm: der Starter, das Versionsfenster und ihre Fehler.
+[launcher]
+missing_exact = "TrackStorm {version} wird gebraucht und ist nicht installiert."
+missing_format = "Dieses Projekt stammt aus einer neueren Version von TrackStorm als alle installierten."
+missing_any = "TrackStorm ist noch nicht installiert."
+not_installed = "TrackStorm {version} ist nicht installiert."
+install_hint = "Zum Installieren: trackstorm-launcher install {version}"
+install_question = "TrackStorm {version} jetzt installieren? Es wird von GitHub heruntergeladen und geprüft, ohne dass währenddessen etwas zu sehen ist, und öffnet sich dann von selbst."
+install_failed = "TrackStorm {version} konnte nicht installiert werden: {reason}"
+installed_ok = "TrackStorm {version} ist installiert."
+check_failed = "Die veröffentlichten Versionen konnten nicht gelesen werden: {reason}"
+no_release = "Keine veröffentlichte Version von TrackStorm passt zu diesem System."
+invalid_version = "Ungültige Version: {version}"
+start_failed = "TrackStorm {version} konnte nicht starten: {reason}"
+installed_none = "Keine Version von TrackStorm ist installiert."
+installed_line = "{version} (Datenformat {format}){default}"
+default_marker = " — Standard"
+prerelease_marker = " (Vorabversion)"
+uninstalled = "TrackStorm {version} ist entfernt."
+default_set = "Standardversion: {version}."
+default_cleared = "Standardversion: die neueste installierte."
+updated = "Der Starter hat jetzt Version {version}."
+up_to_date = "Der Starter ist aktuell ({version})."
+too_old = "TrackStorm {version} braucht den Starter {needed} oder neuer; dieser ist {current}."
+update_question = "Den Starter jetzt aktualisieren?"
+update_hint = "Zum Aktualisieren: trackstorm-launcher self-update"
+update_failed = "Der Starter konnte nicht aktualisiert werden: {reason}"
+not_an_archive = "{path} ist kein Archiv von TrackStorm (.zip oder .tar.gz)."
+unverified = "Neben {path} liegt nichts, womit es sich prüfen lässt: Es wurde nicht installiert. Lade auch SHA256SUMS und, falls veröffentlicht, SHA256SUMS.sig in denselben Ordner. Wenn du sicher bist, woher es kommt, installiere es trotzdem mit --unverified."
+install_file_failed = "{path} konnte nicht installiert werden: {reason}"
+usage = """
+Aufruf: trackstorm-launcher <Befehl>
+
+  list               installierte Versionen
+  available          veröffentlichte Versionen
+  install <Version>  eine Version installieren: 0.3.2 oder latest
+  install-file <Archiv> [--unverified]
+                     ein heruntergeladenes Archiv installieren, geprüft mit SHA256SUMS daneben
+                     (--unverified: auch installieren, wenn nichts zum Prüfen da ist)
+  uninstall <Version>
+  default <Version>  standardmäßig gestartete Version (none: die neueste installierte)
+  self-update        den Starter aktualisieren
+  version            Version des Starters
+
+Unter den Namen trackstorm, trackstorm-cli und trackstorm-mcp startet der Starter die Version, die das
+Projekt öffnen kann. +0.3.2 als erstes Argument oder TRACKSTORM_VERSION verlangt eine bestimmte Version."""
+
+[versions]
+title = "Versionen von TrackStorm"
+check_daily = "Täglich nach einer neuen Version suchen"
+newest = "Immer die neueste öffnen"
+installed = "Installiert"
+this_one = "diese hier"
+is_default = "Standard"
+make_default = "Als Standard"
+make_default_name = "{version} standardmäßig öffnen"
+remove = "Entfernen"
+remove_name = "{version} entfernen"
+published = "Veröffentlicht"
+fetching = "Suche nach veröffentlichten Versionen…"
+fetch = "Veröffentlichte Versionen suchen"
+up_to_date = "Alle veröffentlichten Versionen sind installiert."
+prerelease = "Vorabversion"
+notes = "Neuerungen"
+notes_name = "Neuerungen in {version}"
+install = "Installieren"
+install_name = "{version} installieren"
+help = "Eine installierte Version wird beim nächsten Öffnen verwendet. Wenn du eine als Standard wählst, bietet TrackStorm keine neuen mehr an."
+new = "Neue Version"
+later = "Später"
+installing = "Wird installiert…"
+removing = "Wird entfernt…"
+installed_next = "TrackStorm {version} ist installiert und wird beim nächsten Öffnen verwendet."
+installed_beside = "TrackStorm {version} ist neben den anderen Versionen installiert."
+removed = "TrackStorm {version} ist entfernt."
+remove_failed = "TrackStorm {version} konnte nicht entfernt werden: Vielleicht wird es noch benutzt, zum Beispiel von einer verbundenen KI. ({reason})"
+failed = "Fehlgeschlagen: {reason}"
+
+[version_error]
+io = "Fehler im Dateisystem ({reason})."
+network = "GitHub ist nicht erreichbar ({reason}). Prüf die Verbindung und versuch es noch einmal."
+answer = "Unerwartete Antwort von GitHub ({reason})."
+checksum = "Der Download passt nicht zu seiner veröffentlichten SHA-256-Summe. Nichts wurde installiert."
+signature = "Diese Version ist nicht vom Projekt TrackStorm signiert, oder ihre Signatur ist falsch. Nichts wurde installiert."
+no_archive = "Version {version} hat kein Archiv für dieses System."
+archive = "Ungültiges Archiv ({reason})."
+manifest = "Ungültiges Versionsmanifest ({reason})."
+already_installed = "Version {version} ist schon installiert."
+unexpected_version = "Das Archiv enthält Version {found}, nicht {expected}."
+no_home = "Dieses System nennt keinen Ordner für die Daten von TrackStorm."

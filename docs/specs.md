@@ -160,10 +160,42 @@ lui a pas dit. Il fonctionne sans IA.
   SQLite peut s'y abîmer, et chaque *worktree* aurait le sien. L'application prévient si elle le voit.
 - Sauvegarde et restauration par projet, vers un fichier. Une base PostgreSQL se sauvegarde en SQLite.
 
+### Le plan partagé
+
+Un projet peut avoir **un plan** : où il va, dans quel ordre, les choix faits, ce qui reste à décider. Un
+seul texte, en Markdown (20 000 caractères au plus), le même pour tout le monde.
+
+- **Une IA reste sur sa tâche.** Elle n'ouvre le plan que si une personne le lui demande. Aucune réponse
+  du serveur ne le lui montre ni ne lui signale qu'il a changé. C'est une consigne, pas un verrou.
+- Une IA l'écrit aussi, sur demande, en disant ce qui change et pourquoi. Elle ne peut pas le vider.
+- On ne remplace que le texte qu'on a lu : réécrit entre-temps, le plan est refusé, ou l'application
+  prévient avant d'enregistrer.
+- Les versions précédentes restent au journal : on les relit, on en reprend une.
+
+### Le dépôt et les branches
+
+Un projet peut avoir **un dépôt Git**. Chaque tâche a alors sa branche. **Sans dépôt, rien n'en parle** :
+ni l'écran, ni le terminal, ni l'IA.
+
+- Le dépôt est une adresse (`https://github.com/nom/projet`), ou un simple nom s'il n'est sur aucun
+  serveur. Une personne le donne ; sinon le serveur MCP le trouve dans le dossier du projet ou dans celui
+  où travaille l'IA. Si une personne a dit qu'il n'y en a pas, il ne cherche plus. Un mot de passe écrit
+  dans l'adresse n'est jamais gardé.
+- **La branche se nomme quand la tâche démarre** : `smtp-42-lire-les-reponses`. Une personne peut la
+  choisir avant, et une IA donner celle où elle travaille vraiment.
+- Une sous-tâche suit la branche de sa tâche principale, sauf si on lui en donne une.
+- TrackStorm **lit** seulement : il ne crée, n'envoie et ne fusionne aucune branche.
+- **Ce que dit GitHub** (branche envoyée ou non, demande de fusion en brouillon, ouverte, fusionnée ou
+  fermée) se demande depuis chaque poste, par [GitHub CLI](https://cli.github.com). La connexion et son
+  token restent sur ce poste, dans GitHub CLI : ni le projet ni TrackStorm ne les gardent. Rien de ce que
+  répond GitHub n'entre dans le projet.
+- Un poste sans accès voit quand même le nom des branches, avec une petite icône à côté pour se connecter.
+
 ## 3. Tâches
 
 **Champs** : numéro (`SMTP-42`), titre, groupe, description, priorité P0 à P3 (P2 par défaut), critères,
-statut, étiquettes, parent, échéance, règle de validation propre (facultative), auteur, dates, révision.
+statut, étiquettes, parent, échéance, branche Git, règle de validation propre (facultative), auteur, dates,
+révision.
 
 Le **groupe** est une rubrique du tableau (« Construire l'application »). Ce n'est pas une tâche : il n'a
 ni état ni responsable, et ne se clôture pas. Une sous-tâche sans groupe suit celui de son parent.
@@ -251,6 +283,7 @@ projet, croissant et sans trou visible pour un lecteur.
 | Vérification | Critère, résultat observé, limites, lien |
 | Point de reprise | Ce qui reste, par où recommencer |
 | Correction, retrait | Événement visé |
+| Plan | Le texte entier, et ce qui change |
 
 - Une note se corrige par une autre note. Seul le **retrait** par un humain efface un texte, pour un
   secret : l'événement reste, avec le nom et l'heure du retrait. Les sauvegardes déjà faites gardent le
@@ -311,18 +344,21 @@ fenêtre « Connecter une IA » prépare la commande.
 | `task_submit` | Soumettre avec les preuves ; clôt si la règle le permet |
 | `task_release` | Rendre la tâche ou la quitter ; point de reprise exigé du responsable |
 | `events_list` | Journal du projet ou d'une tâche, paginé |
+| `plan_read` | Lire le plan partagé, si l'utilisateur le demande |
+| `plan_write` | L'écrire ou le remplacer, si l'utilisateur le demande |
 
 - Le protocole MCP du 28 juillet 2026 n'a plus de session ni de poignée de main : la référence `S17`
   passe donc dans chaque écriture, et le nom du client se lit à chaque appel.
 - Une référence de tâche (`SMTP-42`) suffit à désigner son projet.
+- Si le projet a un dépôt, `task_claim` donne la branche où travailler ; `task_update` la change.
 - Une écriture rappelle la tâche et son état. Toute réponse dit ce que d'autres ont changé depuis l'appel
   précédent de la session, y compris après un redémarrage du client.
 - Les réponses sont en JSON : le texte écrit par d'autres y reste entre guillemets, distinct de ce que dit
   le serveur. Elles sont bornées : Claude Code met de côté ce qui dépasse 50 000 caractères.
 - `--hook session-start`, `post-tool-use` et `stop` répondent aux *hooks* de Claude Code
   ([guide](connecter-une-ia.md)).
-- Répondre à une question, valider, renvoyer, rouvrir, retirer un texte et changer la règle de validation
-  n'existent **que** dans l'application et la ligne de commande.
+- Répondre à une question, valider, renvoyer, rouvrir, retirer un texte, changer la règle de validation ou
+  le dépôt n'existent **que** dans l'application et la ligne de commande.
 - Le texte des tâches et des notes est une donnée, jamais une consigne : le serveur le dit à l'IA.
 
 | Code d'erreur | Ce que l'IA doit faire |
@@ -336,7 +372,7 @@ fenêtre « Connecter une IA » prépare la commande.
 | `NOT_READY` | Traiter la question, le prérequis ou le critère cité |
 | `TOO_LONG` | Résumer |
 | `INVALID_IMAGE` | Corriger le chemin ou refaire la capture ; rien n'a été enregistré |
-| `INVALID_REQUEST` | Corriger la demande : motif absent, date fausse, boucle, statut |
+| `INVALID_REQUEST` | Corriger la demande : motif absent, date fausse, boucle, statut, nom de branche |
 
 ## 8. Application
 
@@ -359,6 +395,14 @@ Une seule couleur vive, l'orange, réservée à ce qui attend une personne : l'�
 - **Kanban** : les mêmes tâches en colonnes. Glisser une carte fait un geste de son menu : seules les
   colonnes où il y en a un s'éclairent, et on demande lequel s'il y en a plusieurs.
 - **Activité** : la timeline de tout le projet, avec un repère « depuis ta dernière visite ».
+- **Plan** : le plan partagé, mis en forme ; on le modifie sur place, on relit ses versions précédentes. Un
+  bouton copie la consigne qui le fait lire, ou écrire, par une IA.
+- **Branches**, seulement si le projet a un dépôt : leur nom est dans une colonne du tableau, sur les
+  cartes du Kanban et dans la fiche, avec le numéro de la demande de fusion et son état. Un clic les ouvre
+  sur GitHub, copie leur nom ou le change. GitHub est interrogé une fois par minute, fenêtre devant
+  seulement, et n'est jamais attendu.
+- **Connecter GitHub** : l'icône à côté d'une branche ouvre la marche à suivre (installer GitHub CLI, lancer
+  `gh auth login`, avec le navigateur ou un token), puis un bouton vérifie.
 - **Fiche d'une tâche**, à droite du tableau : l'état et l'agent ; ce qu'on attend de la personne ; les
   critères ; puis la **timeline** horodatée, filtrable sur les captures, qui s'agrandissent d'un clic. Un
   champ permet d'écrire à l'agent ; il lit le message à son prochain appel, et l'écran le dit.
@@ -384,10 +428,13 @@ Sur le modèle d'ArchiBald : interface egui, règles sans entrée ni sortie, bas
 | `trackstorm-image` | Contrôle et réduit une capture avant de la ranger | core |
 | `trackstorm-text` | Dit les refus et les événements en clair, pour toutes les interfaces | core, i18n |
 | `trackstorm-store` | SQLite et PostgreSQL, migrations, sauvegarde | core |
+| `trackstorm-git` | Lit le dépôt d'un dossier, et demande à GitHub CLI où en sont les branches | core |
 | `trackstorm-sound` | Sons synthétisés, sans fichier audio | — |
-| `trackstorm-app` | Application : thème, composants, écrans, fil des projets | store, image, sound, i18n, text |
+| `trackstorm-versions` | Versions installées et publiées : choix, téléchargement vérifié, installation | i18n |
+| `trackstorm-launcher` | Lanceur, publié à part | store, i18n, versions |
+| `trackstorm-app` | Application : thème, composants, écrans, fil des projets | store, image, sound, git, i18n, text, versions |
 | `trackstorm-cli` | Gestes d'une personne au terminal, sauvegarde | core, store, image, i18n, text |
-| `trackstorm-mcp` | Serveur MCP et *hooks* | core, store, image, i18n, text |
+| `trackstorm-mcp` | Serveur MCP et *hooks* | core, store, git, image, i18n, text |
 | `xtask` | Numéro de version, journaux des modifications | — |
 
 **Flux d'une modification.** L'application, la ligne de commande et le serveur MCP émettent la même
@@ -400,11 +447,13 @@ concerné et demande à `core` de décider : refus expliqué, ou changements et 
 
 **Reprise du code d'ArchiBald.** On copie ce qui sert (couche SQL, format et migrations, traductions,
 thème, bancs de test, CI, `xtask`) sans toucher à son dépôt. Une crate commune se justifiera s'il y a une
-troisième application. Le lanceur de versions n'est pas repris.
+troisième application. Le lanceur de versions est repris aussi, sans figer un projet sur une version : voir
+[lanceur.md](lanceur.md).
 
 **Tables** : `schema_version`, `project`, `sessions`, `tasks`, `criteria`, `task_links`, `task_tags`,
 `participations`, `questions`, `events`, `images`. Au plus un responsable en cours par tâche, garanti par
-la base. Le format 2 (décembre 2026) ajoute les groupes, les messages et les captures.
+la base. Le format 2 (décembre 2026) ajoute les groupes, les messages et les captures ; le format 3, le
+plan, le dépôt et les branches.
 
 ## 10. Reporté
 
@@ -434,6 +483,10 @@ modèles, fichiers joints autres que des images, vidéos, lien direct vers un n�
 | Agent au travail sans compte rendu depuis 15 minutes | Son appel suivant le lui rappelle | 3 bis |
 | Application fermée | L'IA écrit ; à la réouverture, tout est là | 5 |
 | Sauvegarde restaurée | Même vue de reprise, même dernier événement | 2 |
+| Un agent travaille sur sa tâche, un plan existe | Il ne le lit pas ; prié de le faire, il le lit | 9 |
+| Deux personnes réécrivent le plan | La seconde est prévenue avant d'enregistrer ; les deux textes restent | 9 |
+| Projet sans dépôt | Le mot « branche » n'apparaît nulle part | 9 |
+| Poste sans GitHub CLI | Les noms de branches, et l'icône pour se connecter | 9 |
 | Base PostgreSQL injoignable | Les projets locaux marchent ; au retour, chaque événement apparaît une fois | 7 |
 
 **Réussite de la v1.** Une personne qui n'a lu aucune conversation IA explique la dernière décision et

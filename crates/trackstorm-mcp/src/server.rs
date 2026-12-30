@@ -21,7 +21,8 @@ changes.
 2. Find your task with tasks_list, or create it with tasks_create, with criteria that can be \
 observed. One task is one result; split large work into subtasks, under the right group.
 3. task_claim before you start. It returns all you need to start or resume: resume point, last \
-decision, criteria. If another active agent owns the task, do not do its work twice.
+decision, criteria, Git branch if the project has a repository. If another active agent owns the \
+task, do not do its work twice.
 4. People follow your work live on the timeline of the task, and see nothing of this conversation. \
 So task_note as soon as each step ends, never everything at the end: what you found, the first \
 version that runs, each criterion verified (its evidence goes in the same note), each problem met. \
@@ -38,6 +39,8 @@ declare a result that you did not observe: people and agents will rely on it.
 8. If you stop before the end, task_release with where to resume.
 
 Rules:
+- Stay on your task: it holds what you need. The project also has a shared plan; open it \
+(plan_read) or change it (plan_write) only when the user asks for it.
 - Only people answer questions, validate, send back, reopen, assign and remove texts, in the \
 TrackStorm application or with trackstorm-cli. Never do it for them, by any means: tell the user.
 - Never write a password, a key or personal data here. Look at a screenshot before you attach it.
@@ -106,6 +109,15 @@ const RELEASE: &str = "\
 Stop working on a task that is not finished. The owner says where to resume, and the task is open \
 to others again.";
 
+const READ_PLAN: &str = "\
+The shared plan of the project: where it goes and in what order. Only when the user asks for it, \
+or to change it for them. By default stay on your task and do not read it.";
+
+const WRITE_PLAN: &str = "\
+Write the shared plan of the project, when the user asks for it. It replaces the whole plan: read \
+it first, keep what still holds. The large steps and why, not the detail that the tasks already \
+say. Earlier versions are kept.";
+
 const EVENTS: &str = "\
 Journal of the project or of one task, oldest first: who did what, and when. Without after, the \
 latest events.";
@@ -153,6 +165,8 @@ fn declare_tools() -> Result<Vec<Tool>, String> {
         tool::<args::Ask>("task_ask", "Ask people", ASK, write())?,
         tool::<args::Submit>("task_submit", "Submit a task", SUBMIT, write())?,
         tool::<args::Release>("task_release", "Leave a task", RELEASE, write())?,
+        tool::<args::ReadPlan>("plan_read", "Read the plan", READ_PLAN, read())?,
+        tool::<args::WritePlan>("plan_write", "Write the plan", WRITE_PLAN, write())?,
         tool::<args::Events>("events_list", "Read the journal", EVENTS, read())?,
     ])
 }
@@ -217,7 +231,7 @@ mod tests {
     fn nothing_is_cut_by_the_clients() {
         assert!(INSTRUCTIONS.len() < 4_000, "{}", INSTRUCTIONS.len());
         let tools = declare_tools().unwrap();
-        assert_eq!(tools.len(), 12);
+        assert_eq!(tools.len(), 14);
         let mut total = INSTRUCTIONS.len();
         for tool in tools {
             assert!(tool.description.as_ref().unwrap().len() < 1_000);

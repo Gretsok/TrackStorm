@@ -3,11 +3,15 @@
 
 use crate::{
     effects::{Effects, Seen},
+    github::Watched,
+    journal::Crash,
     pictures::Pictures,
+    plan::Editing,
     rows::{BandKind, Lane, Moment, Row, View},
     settings::{SavedLocation, Settings},
     snapshot::Snapshot,
     theme::Palette,
+    versions::Versions,
     when::Zone,
     worker::{Problem, Slot},
 };
@@ -18,9 +22,10 @@ use std::{
     rc::Rc,
     sync::Arc,
 };
-use trackstorm_core::{Author, Command, Expected, Millis, Presence, Status, TaskId};
+use trackstorm_core::{Author, Command, Expected, Millis, Presence, Seq, Status, TaskId};
 use trackstorm_i18n::Lang;
 use trackstorm_sound::{Cue, Sound};
+use trackstorm_versions::Version;
 
 /// Un projet du menu.
 pub struct ProjectState {
@@ -39,6 +44,7 @@ pub struct ProjectState {
     /// Calculé une fois par changement, lu à chaque image.
     pub summary: Summary,
     pub sheet: SheetCache,
+    pub github: Watched,
 }
 
 /// Ce que le menu montre d'un projet.
@@ -177,6 +183,7 @@ pub enum MenuKind {
     Due(Vec<TaskId>),
     Group(Vec<TaskId>),
     Tags(TaskId),
+    Branch(TaskId),
     /// Autres gestes sur une tâche.
     Task(TaskId),
     GroupBy,
@@ -210,6 +217,14 @@ pub enum Dialog {
     /// Relier une IA à ce projet.
     ConnectAi(Slot),
     RenameProject(Slot),
+    /// Le dépôt Git du projet.
+    Repository(Slot),
+    /// Donner à ce poste accès à GitHub.
+    ConnectGitHub(Slot),
+    /// Le lancement précédent a planté.
+    Crash,
+    /// Les versions de TrackStorm.
+    Versions,
 }
 
 /// Ce que la personne est en train de faire. Rien de tout cela n'est enregistré.
@@ -229,7 +244,14 @@ pub struct Screen {
     pub unfolded: Option<bool>,
     pub only_shots: bool,
     pub editing_description: Option<TaskId>,
+    pub editing_plan: Option<Editing>,
+    /// Version du plan qu'on relit, à la place du plan actuel.
+    pub old_plan: Option<(Slot, Seq)>,
     pub feed_limit: usize,
+    /// Le dépôt proposé vient du dossier du projet.
+    pub repository_found: bool,
+    /// La personne vient de demander si GitHub répond.
+    pub github_checked: bool,
     /// Textes en cours, par champ : jamais perdus par une nouvelle qui arrive.
     pub drafts: HashMap<String, String>,
     pub menu: Option<OpenMenu>,
@@ -237,6 +259,8 @@ pub struct Screen {
     /// La capture retourne à sa vignette depuis cette heure.
     pub zoom_closing: Option<f64>,
     pub dialog: Option<Dialog>,
+    /// Ce que dit [`Dialog::Crash`].
+    pub crash: Option<Crash>,
     /// Champ à prendre à la prochaine image.
     pub focus: Option<egui::Id>,
     /// Ligne à montrer dans la feuille : la tâche vient d'être créée ou ouverte d'ailleurs.
@@ -296,7 +320,60 @@ pub enum Action {
     Upgrade(Slot),
     Backup(Slot),
     RemoveProject(Slot),
+    /// Cherche le dépôt Git de ce dossier.
+    FindRepository(Slot, PathBuf),
+    CheckGitHub(Slot),
     DismissNotice(u64),
+    /// Montre le dossier des journaux de l'application.
+    ShowJournals,
+    /// Montre le journal du lancement qui a planté.
+    ShowCrashJournal,
+    ShowVersions,
+    FetchVersions,
+    InstallVersion(Version),
+    RemoveVersion(Version),
+    /// `None` : toujours la plus récente.
+    OpenByDefault(Option<Version>),
+    CheckVersionsDaily(bool),
+    DismissOffer,
+}
+
+impl Action {
+    /// Pour le journal de l'application : le geste, sans rien de ce qu'il contient.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Go(_) => "Go",
+            Self::Open(..) => "Open",
+            Self::CloseCard => "CloseCard",
+            Self::Do { .. } => "Do",
+            Self::View(..) => "View",
+            Self::Settings(_) => "Settings",
+            Self::Listen(_) => "Listen",
+            Self::Copy(_) => "Copy",
+            Self::NewTask { .. } => "NewTask",
+            Self::CreateProject(_) => "CreateProject",
+            Self::PickProject => "PickProject",
+            Self::OpenLocation(_) => "OpenLocation",
+            Self::Connect { .. } => "Connect",
+            Self::GivePassword(..) => "GivePassword",
+            Self::Retry(_) => "Retry",
+            Self::Upgrade(_) => "Upgrade",
+            Self::Backup(_) => "Backup",
+            Self::RemoveProject(_) => "RemoveProject",
+            Self::FindRepository(..) => "FindRepository",
+            Self::CheckGitHub(_) => "CheckGitHub",
+            Self::DismissNotice(_) => "DismissNotice",
+            Self::ShowJournals => "ShowJournals",
+            Self::ShowCrashJournal => "ShowCrashJournal",
+            Self::ShowVersions => "ShowVersions",
+            Self::FetchVersions => "FetchVersions",
+            Self::InstallVersion(_) => "InstallVersion",
+            Self::RemoveVersion(_) => "RemoveVersion",
+            Self::OpenByDefault(_) => "OpenByDefault",
+            Self::CheckVersionsDaily(_) => "CheckVersionsDaily",
+            Self::DismissOffer => "DismissOffer",
+        }
+    }
 }
 
 /// Ce que tout écran peut lire et demander.
@@ -311,6 +388,7 @@ pub struct Cx<'a> {
     /// Programme des IA, quand ce n'est pas celui livré à côté : les tests fixent le leur.
     pub server: Option<String>,
     pub version: &'static str,
+    pub versions: &'a Versions,
     pub screen: &'a mut Screen,
     pub effects: &'a Effects,
     pub pictures: &'a mut Pictures,

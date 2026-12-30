@@ -92,7 +92,7 @@ pub(crate) fn head(c: &mut Connection) -> Result<(Seq, Option<Millis>)> {
 pub(crate) fn read_project(c: &mut Connection) -> Result<Project> {
     let row = c.query_single_row(
         "SELECT uuid, name, prefix, goal, policy, created_at, next_task, next_question, \
-         next_session, last_seq, next_image FROM project WHERE id = 1",
+         next_session, last_seq, next_image, plan, repository FROM project WHERE id = 1",
         &[],
         "project",
     )?;
@@ -108,6 +108,8 @@ pub(crate) fn read_project(c: &mut Connection) -> Result<Project> {
         next_session: row.int(8)?,
         last_seq: row.int(9)?,
         next_image: row.int(10)?,
+        plan: opt_from_json(row.opt_text(11)?)?,
+        repository: row.opt_text(12)?,
         tasks: BTreeMap::new(),
         sessions: BTreeMap::new(),
     };
@@ -151,8 +153,8 @@ fn read_tasks(c: &mut Connection) -> Result<Tasks> {
     let rows = c.query(
         "SELECT id, number, parent_id, title, description, status, priority, due, closer, \
          next_criterion, created_by, created_at, updated_at, closed_at, revision, \
-         touched_by_others, last_decision, resume_point, summary, group_name, last_report \
-         FROM tasks",
+         touched_by_others, last_decision, resume_point, summary, group_name, last_report, \
+         branch FROM tasks",
         &[],
     )?;
     let mut tasks = Tasks::new();
@@ -185,6 +187,7 @@ fn read_tasks(c: &mut Connection) -> Result<Tasks> {
             summary: opt_from_json(row.opt_text(18)?)?,
             group: row.text(19)?,
             last_report: opt_from_json(row.opt_text(20)?)?,
+            branch: row.text(21)?,
         };
         tasks.insert(task.id.0, task);
     }
@@ -294,7 +297,7 @@ pub(crate) fn insert_project(c: &mut Connection, p: &Project) -> Result<()> {
         c,
         "project",
         "id, uuid, name, prefix, goal, policy, created_at, next_task, next_question, \
-         next_session, last_seq, next_image",
+         next_session, last_seq, next_image, plan, repository",
         &[
             1_i64.into(),
             p.id.0.into(),
@@ -308,6 +311,8 @@ pub(crate) fn insert_project(c: &mut Connection, p: &Project) -> Result<()> {
             p.next_session.into(),
             p.last_seq.into(),
             p.next_image.into(),
+            opt_json(p.plan.as_ref()),
+            p.repository.clone().into(),
         ],
     )
 }
@@ -315,7 +320,8 @@ pub(crate) fn insert_project(c: &mut Connection, p: &Project) -> Result<()> {
 pub(crate) fn update_project(c: &mut Connection, p: &Project) -> Result<()> {
     c.execute(
         "UPDATE project SET uuid = ?, name = ?, goal = ?, policy = ?, next_task = ?, \
-         next_question = ?, next_session = ?, last_seq = ?, next_image = ? WHERE id = 1",
+         next_question = ?, next_session = ?, last_seq = ?, next_image = ?, plan = ?, \
+         repository = ? WHERE id = 1",
         &[
             p.id.0.into(),
             p.name.as_str().into(),
@@ -326,6 +332,8 @@ pub(crate) fn update_project(c: &mut Connection, p: &Project) -> Result<()> {
             p.next_session.into(),
             p.last_seq.into(),
             p.next_image.into(),
+            opt_json(p.plan.as_ref()),
+            p.repository.clone().into(),
         ],
     )?;
     Ok(())
@@ -405,6 +413,7 @@ pub(crate) fn write_task(c: &mut Connection, task: &Task, before: Option<&Task>)
         ("resume_point", opt_json(task.resume_point.as_ref())),
         ("summary", opt_json(task.summary.as_ref())),
         ("last_report", opt_json(task.last_report.as_ref())),
+        ("branch", task.branch.as_str().into()),
     ];
     let (names, mut values): (Vec<_>, Vec<_>) = columns.into_iter().unzip();
     if before.is_some() {
@@ -683,31 +692,43 @@ pub(crate) fn remove_image(c: &mut Connection, number: i64) -> Result<Option<Tas
 /// Ce qui remplace un texte retiré. Le même dans toutes les langues.
 pub const REDACTED: &str = "████";
 
-/// Colonnes qui portent du texte libre : clé primaire, colonne, JSON ou non.
-const TEXT_COLUMNS: [(&str, &str, &str, bool); 23] = [
-    ("project", "id", "name", false),
-    ("project", "id", "goal", false),
-    ("sessions", "id", "label", false),
-    ("sessions", "id", "client", false),
-    ("sessions", "id", "provider", false),
-    ("sessions", "id", "model", false),
-    ("sessions", "id", "effort", false),
-    ("sessions", "id", "external_id", false),
-    ("tasks", "id", "title", false),
-    ("tasks", "id", "group_name", false),
-    ("tasks", "id", "description", false),
-    ("tasks", "id", "last_decision", true),
-    ("tasks", "id", "resume_point", true),
-    ("tasks", "id", "summary", true),
-    ("tasks", "id", "last_report", true),
-    ("criteria", "id", "text", false),
-    ("criteria", "id", "evidence", true),
-    ("task_tags", "task_id", "tag", false),
-    ("participations", "id", "scope", false),
-    ("questions", "id", "asked", true),
-    ("questions", "id", "options", true),
-    ("questions", "id", "resolution", true),
-    ("events", "seq", "content", true),
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Text {
+    Plain,
+    Json,
+    /// Un nom qui doit rester valide : retiré en entier.
+    Name,
+}
+use Text::{Json, Name, Plain};
+
+/// Colonnes qui portent du texte libre : clé primaire, colonne, et ce qu'elle contient.
+const TEXT_COLUMNS: [(&str, &str, &str, Text); 26] = [
+    ("project", "id", "name", Plain),
+    ("project", "id", "goal", Plain),
+    ("project", "id", "plan", Json),
+    ("project", "id", "repository", Name),
+    ("sessions", "id", "label", Plain),
+    ("sessions", "id", "client", Plain),
+    ("sessions", "id", "provider", Plain),
+    ("sessions", "id", "model", Plain),
+    ("sessions", "id", "effort", Plain),
+    ("sessions", "id", "external_id", Plain),
+    ("tasks", "id", "title", Plain),
+    ("tasks", "id", "group_name", Plain),
+    ("tasks", "id", "description", Plain),
+    ("tasks", "id", "last_decision", Json),
+    ("tasks", "id", "resume_point", Json),
+    ("tasks", "id", "summary", Json),
+    ("tasks", "id", "last_report", Json),
+    ("tasks", "id", "branch", Name),
+    ("criteria", "id", "text", Plain),
+    ("criteria", "id", "evidence", Json),
+    ("task_tags", "task_id", "tag", Plain),
+    ("participations", "id", "scope", Plain),
+    ("questions", "id", "asked", Json),
+    ("questions", "id", "options", Json),
+    ("questions", "id", "resolution", Json),
+    ("events", "seq", "content", Json),
 ];
 
 /// Clés dont la valeur est un nom du format ou un auteur, pas un texte libre.
@@ -720,9 +741,17 @@ fn redact_json(value: &mut serde_json::Value, secret: &str) {
         serde_json::Value::String(text) => *text = text.replace(secret, REDACTED),
         serde_json::Value::Array(all) => all.iter_mut().for_each(|v| redact_json(v, secret)),
         serde_json::Value::Object(fields) => {
+            let field = fields.get("field");
+            let is_name = field.is_some_and(|f| f == "branch" || f == "repository");
             for (key, value) in fields {
-                if !STRUCTURAL_KEYS.contains(&key.as_str()) {
-                    redact_json(value, secret);
+                match value {
+                    _ if STRUCTURAL_KEYS.contains(&key.as_str()) => {}
+                    serde_json::Value::String(name) if is_name || key == "branch" => {
+                        if name_tells(name, secret) {
+                            name.clear();
+                        }
+                    }
+                    _ => redact_json(value, secret),
                 }
             }
         }
@@ -733,20 +762,23 @@ fn redact_json(value: &mut serde_json::Value, secret: &str) {
 /// Remplace `secret` partout où il est écrit ; rend le nombre d'endroits.
 pub(crate) fn redact(c: &mut Connection, secret: &str) -> Result<i64> {
     let mut places = 0;
-    for (table, key, column, is_json) in TEXT_COLUMNS {
+    for (table, key, column, kind) in TEXT_COLUMNS {
         let sql = format!("SELECT {key}, {column} FROM {table} WHERE {column} IS NOT NULL");
         for row in &c.query(&sql, &[])? {
             let old = row.text(1)?;
-            let new = if is_json {
-                let mut value: serde_json::Value = from_json(&old)?;
-                redact_json(&mut value, secret);
-                value.to_string()
-            } else {
-                old.replace(secret, REDACTED)
+            let new = match kind {
+                Json => {
+                    let mut value: serde_json::Value = from_json(&old)?;
+                    redact_json(&mut value, secret);
+                    value.to_string()
+                }
+                Name if name_tells(&old, secret) => String::new(),
+                Name => old.clone(),
+                Plain => old.replace(secret, REDACTED),
             };
             // En JSON, l'ordre des clés et les échappements peuvent changer sans rien changer.
             let same = new == old
-                || is_json
+                || kind == Json
                     && from_json::<serde_json::Value>(&new)?
                         == from_json::<serde_json::Value>(&old)?;
             if same {

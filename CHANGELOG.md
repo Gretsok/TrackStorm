@@ -6,6 +6,48 @@ Every change that matters to TrackStorm users, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-30
+
+### Added
+
+- **A project can have a shared plan.** A new "Plan" tab holds one text for everyone: where the project
+  goes, the choices made, what is left to decide. An AI stays on its task: it reads the plan, or writes it,
+  only when you ask it to. Earlier versions are kept, and you can bring one back. On the command line:
+  `plan`.
+- **Each task has its Git branch.** If the project has a repository, the table, the board and the task show
+  the branch, and the AI is told to work on it. Click it to open it on GitHub, copy its name or change it.
+  Without a repository, nothing mentions branches. TrackStorm finds the repository by itself when an AI
+  works in it; you can also give it, "Git repository" in the project menu.
+- **See where each branch is on GitHub**: pushed or not, and its pull request (draft, open, merged or
+  closed). If this computer has no access to GitHub, a small icon next to the branch explains how to connect
+  with GitHub CLI, in your browser or with a token. The connection stays on your computer: TrackStorm never
+  sees the token.
+- **TrackStorm updates from its own window.** When a new version comes out, it offers it at the bottom of the
+  menu; you install it in one click and it is used the next time you open TrackStorm. “TrackStorm versions”,
+  in the settings, shows the installed ones, lets you go back to an older one and turn off the daily search.
+  For this, download the new launcher once, then connect your AI again: the address of `trackstorm-mcp`
+  changes one last time.
+- **If TrackStorm crashes, it says so the next time it starts.** It shows the log of what happened and can
+  open a GitHub page, already filled in, to report it. Nothing is sent on its own: the log stays on your
+  computer, without project names or locations, but the message of a crash may quote some. The latest logs
+  open from the settings, "Application logs".
+
+### Changed
+
+- Projects get a new format. TrackStorm offers to update yours when you open them, and keeps a copy; older
+  versions can then no longer open them.
+
+### Fixed
+
+- If TrackStorm cannot open its window, it says why. It used to close without a word.
+- If TrackStorm can no longer save anything, it says so at once. Your actions were lost with nothing to show
+  it.
+
+### Security
+
+- On Linux, two components used for screen readers are updated: another program on the computer could make
+  TrackStorm use up its memory.
+
 ## [0.1.1] - 2026-12-29
 
 ### Fixed
@@ -50,6 +92,7 @@ Every change that matters to TrackStorm users, newest first. The format follows
   history.
 - **A command line** for the same gestures, and for copies and restores of a project.
 
-[Unreleased]: https://github.com/Gretsok/TrackStorm/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/Gretsok/TrackStorm/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Gretsok/TrackStorm/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/Gretsok/TrackStorm/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Gretsok/TrackStorm/releases/tag/v0.1.0

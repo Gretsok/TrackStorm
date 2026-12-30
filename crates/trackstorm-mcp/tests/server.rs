@@ -37,6 +37,8 @@ fn lea(path: &Path, command: Command) {
 async fn connect(projects: &[&Path]) -> Client {
     let mut command = tokio::process::Command::new(SERVER);
     command.args(projects).args(["--user", "Léa"]);
+    // Les essais tournent dans le dépôt de TrackStorm : le serveur l'y trouverait.
+    command.current_dir(projects[0].parent().unwrap());
     ().serve(TokioChildProcess::new(command).unwrap())
         .await
         .unwrap()
@@ -292,7 +294,7 @@ async fn an_agent_cannot_do_what_belongs_to_people() {
     let client = connect(&[&path]).await;
     let tools = client.list_all_tools().await.unwrap();
     let names: BTreeSet<_> = tools.iter().map(|t| t.name.to_string()).collect();
-    assert_eq!(names.len(), 12);
+    assert_eq!(names.len(), 14);
     let session = register(&client, "A").await;
     let update = |more: Value| {
         let mut all = json!({"session": session, "task": "SMTP-1"});
@@ -359,6 +361,130 @@ async fn two_agents_and_two_projects_share_a_process() {
     let client = connect(&[&smtp, &copy]).await;
     let overview = ok(&client, "project_overview", json!({})).await;
     contains(&overview["projects"][1], &["copy of another project"]);
+}
+
+fn write_plan(text: &str, expected: Option<i64>) -> Command {
+    Command::WritePlan {
+        text: text.into(),
+        expected,
+        reason: String::new(),
+    }
+}
+
+/// Un agent reste sur sa tâche : rien ne lui met le plan sous les yeux tant qu'il ne l'ouvre pas.
+#[tokio::test]
+async fn the_shared_plan_is_read_only_on_purpose() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = create(dir.path(), "Relais", "SMTP");
+    let client = connect(&[&path]).await;
+    let empty = ok(&client, "plan_read", json!({})).await;
+    contains(&empty, &["Nobody has written a plan yet"]);
+    let a = register(&client, "Stockage").await;
+    lea(
+        &path,
+        write_plan("# D'abord la file\nPuis les reprises", None),
+    );
+    let new = json!({"session": a, "tasks": [{"title": "La file", "criteria": ["Vu"]}]});
+    ok(&client, "tasks_create", new).await;
+    let task = json!({"session": a, "task": "SMTP-1", "scope": "Tout"});
+    for (tool, arguments) in [
+        ("project_overview", json!({"session": a})),
+        ("task_claim", task),
+        ("task_get", json!({"task": "SMTP-1", "full": true})),
+        ("tasks_list", json!({"show": "all"})),
+        ("events_list", json!({"kinds": ["plan_written"]})),
+    ] {
+        let answer = ok(&client, tool, arguments).await;
+        assert!(
+            !answer.to_string().contains("reprises"),
+            "{tool} : {answer:#}"
+        );
+    }
+
+    let plan = ok(&client, "plan_read", json!({"session": a})).await;
+    contains(&plan, &["Puis les reprises", "Léa"]);
+    let mut write = json!({"session": a, "text": "# La file\nPuis les mesures",
+        "reason": "Les reprises sont faites"});
+    let message = refused(&client, "REVISION_CONFLICT", "plan_write", write.clone()).await;
+    assert!(message.contains("plan_read"), "{message}");
+    write["revision"] = plan["revision"].clone();
+    let written = ok(&client, "plan_write", write.clone()).await;
+    assert_eq!(written["changed"], true);
+    refused(&client, "REVISION_CONFLICT", "plan_write", write).await;
+    let known = open(&path).project().plan.clone().unwrap();
+    assert_eq!(known.text, "# La file\nPuis les mesures");
+    assert_eq!(written["revision"], known.seq);
+}
+
+fn repository(dir: &Path, url: &str) {
+    std::fs::create_dir_all(dir.join(".git")).unwrap();
+    let config = format!("[remote \"origin\"]\n\turl = {url}\n");
+    std::fs::write(dir.join(".git/config"), config).unwrap();
+}
+
+#[tokio::test]
+async fn a_task_is_done_on_its_own_branch() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = create(dir.path(), "Relais", "SMTP");
+    let new = |title: &str| json!({"tasks": [{"title": title, "criteria": ["Vu"]}]});
+    let claim = |task: &str| json!({"task": task, "scope": "Tout"});
+    // Sans dépôt, il n'est question de branche nulle part.
+    let client = connect(&[&path]).await;
+    let session = ok(&client, "session_register", json!({"label": "A"})).await;
+    let mut first = new("La file");
+    first["session"] = session["session"].clone();
+    ok(&client, "tasks_create", first).await;
+    let mut take = claim("SMTP-1");
+    take["session"] = session["session"].clone();
+    let taken = ok(&client, "task_claim", take).await;
+    let said = format!("{session}{taken}").to_lowercase();
+    assert!(
+        !said.contains("branch") && !said.contains("repository"),
+        "{said}"
+    );
+    drop(client);
+
+    repository(
+        dir.path(),
+        "https://lea:secret@github.com/exemple/relais.git",
+    );
+    let client = connect(&[&path]).await;
+    let session = ok(&client, "session_register", json!({"label": "B"})).await;
+    let github = "https://github.com/exemple/relais";
+    assert_eq!(session["repository"], github);
+    let mut second = new("Les reprises après une coupure");
+    second["session"] = session["session"].clone();
+    ok(&client, "tasks_create", second).await;
+    let mut take = claim("SMTP-2");
+    take["session"] = session["session"].clone();
+    let taken = ok(&client, "task_claim", take).await;
+    let branch = "smtp-2-les-reprises-apres-une-coupure";
+    assert_eq!(
+        (&taken["branch"], &taken["repository"]),
+        (&json!(branch), &json!(github))
+    );
+    contains(&taken["next"], &[branch, "create it", "task_note"]);
+
+    let mut other = json!({"task": "SMTP-2", "branch": "claude/reprises-7f3"});
+    other["session"] = session["session"].clone();
+    ok(&client, "task_update", other.clone()).await;
+    let found = ok(&client, "tasks_list", json!({"words": "reprises-7f3"})).await;
+    assert_eq!(found["tasks"][0]["branch"], "claude/reprises-7f3");
+    other["branch"] = "x; rm -rf".into();
+    refused(&client, "INVALID_REQUEST", "task_update", other).await;
+}
+
+/// Une personne a dit qu'il n'y a pas de dépôt : l'IA suivante ne le remet pas.
+#[tokio::test]
+async fn a_repository_removed_by_a_person_stays_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = create(dir.path(), "Relais", "SMTP");
+    repository(dir.path(), "git@github.com:exemple/relais.git");
+    let repository = String::new();
+    lea(&path, Command::LinkRepository { repository });
+    let client = connect(&[&path]).await;
+    register(&client, "A").await;
+    assert_eq!(open(&path).project().repository.as_deref(), Some(""));
 }
 
 fn screen(path: &Path, width: u32, height: u32) -> &str {

@@ -17,22 +17,27 @@ egui.workspace = true
 image.workspace = true
 # Heure locale seulement : les dates du projet restent en temps universel.
 jiff = "1.1"
+log.workspace = true
+open.workspace = true
 rfd.workspace = true
 serde.workspace = true
 sys-locale = "0.3"
 toml.workspace = true
 trackstorm-core.workspace = true
+trackstorm-git.workspace = true
 trackstorm-i18n.workspace = true
 trackstorm-image.workspace = true
 trackstorm-sound.workspace = true
 trackstorm-store.workspace = true
 trackstorm-text.workspace = true
+trackstorm-versions.workspace = true
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = { version = "0.1.34", default-features = false }
 
 [dev-dependencies]
 egui_kittest.workspace = true
+rusqlite.workspace = true
 tempfile.workspace = true
 
 [lib]

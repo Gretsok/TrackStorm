@@ -2,15 +2,16 @@
 
 mod common;
 
-use common::{App, NOW, Options};
+use common::{App, FakeLauncher, NOW, Options, version};
 use egui::{Key, Modifiers, accesskit::Role, vec2};
 use egui_kittest::kittest::{NodeT, Queryable};
-use std::time::Duration;
-use trackstorm_app::settings::Settings;
+use std::{sync::Arc, time::Duration};
+use trackstorm_app::{settings::Settings, versions::VersionSource};
 use trackstorm_core::{
     Actor, Author, Command, EventBody, NewEvidence, NewSession, Phase, Priority, Project,
-    QuestionOutcome, Status, Task,
+    QuestionOutcome, Seq, Status, Task,
 };
+use trackstorm_git::Access;
 use trackstorm_sound::Cue;
 use trackstorm_store::{Location, Store};
 
@@ -680,6 +681,63 @@ fn arrows_walk_through_the_cells() {
     assert!(!app.has("Je m’en occupe"));
 }
 
+fn after_a_crash() -> Options {
+    Options {
+        crash: Some(trackstorm_app::journal::Crash {
+            journal: "/journaux/trackstorm-1.txt".into(),
+            version: "0.1.0".into(),
+            place: "crates/trackstorm-app/src/sheet.rs:12:9".into(),
+        }),
+        ..Options::default()
+    }
+}
+
+#[test]
+fn a_crash_is_told_at_the_next_start_and_can_be_reported() {
+    let mut app = App::new(after_a_crash());
+    assert!(app.has("C’était la version 0.1.0."));
+    app.click("Voir le journal");
+    let report = app.opened_by_a_click_on("Signaler");
+    assert!(report[0].contains("sheet.rs:12:9"), "{report:?}");
+    app.click("Continuer");
+    assert!(!app.has("a planté"));
+    app.click("Réglages");
+    app.reach("Journaux de l’application");
+    app.click("Journaux de l’application");
+    let journals = app.dir.path().join("journaux");
+    let opened = app.files.1.lock().unwrap().clone();
+    assert_eq!(opened, ["/journaux/trackstorm-1.txt".into(), journals]);
+}
+
+#[test]
+fn enter_or_escape_is_enough_to_go_on_after_a_crash() {
+    for key in [Key::Enter, Key::Escape] {
+        let mut app = App::new(after_a_crash());
+        app.press(key);
+        assert!(!app.has("a planté"), "{key:?}");
+    }
+}
+
+/// Sans le fil des projets, un geste se perdrait sans que personne le voie.
+#[test]
+fn nothing_is_lost_in_silence_once_the_projects_thread_is_gone() {
+    let mut app = App::new(Options::default());
+    app.harness.state_mut().stop_projects();
+    app.settle();
+    let warning = "n’enregistre plus rien";
+    assert!(app.has(warning));
+    app.click("Fermer le message");
+    assert!(!app.has(warning), "dit une seule fois");
+    let before = app.last_event().seq;
+    app.click("Prendre commande pour le lendemain");
+    app.reach("Écrire à Vitrine");
+    app.write("Écrire à Vitrine", "Tu me lis ?");
+    app.press(Key::Enter);
+    assert!(app.has(warning), "un geste perdu se dit");
+    assert_eq!(app.last_event().seq, before);
+    assert!(app.has("Tu me lis ?"), "le texte n'est pas perdu");
+}
+
 /// Rien ne bouge : rien ne doit être redessiné, la batterie d'un portable en dépend.
 #[test]
 fn a_still_window_asks_for_nothing() {
@@ -694,32 +752,444 @@ fn a_still_window_asks_for_nothing() {
     assert!(delay.as_secs() >= 5, "redessine dans {delay:?}");
 }
 
+#[track_caller]
+fn names_are_unique(app: &App) {
+    let mut seen = std::collections::BTreeMap::new();
+    for node in app.harness.query_all_by(|n| {
+        matches!(
+            n.role(),
+            Role::Button | Role::CheckBox | Role::RadioButton | Role::TextInput | Role::Slider
+        )
+    }) {
+        let node = node.accesskit_node();
+        let name = node.label().unwrap_or_default();
+        assert!(
+            !name.trim().is_empty(),
+            "sans nom : {:?} {:?}",
+            node.role(),
+            node.bounding_box()
+        );
+        *seen
+            .entry((format!("{:?}", node.role()), name))
+            .or_insert(0) += 1;
+    }
+    let twice: Vec<_> = seen.iter().filter(|(_, n)| **n > 1).collect();
+    assert!(twice.is_empty(), "noms en double : {twice:?}");
+}
+
 /// Un lecteur d'écran ne trouve ni bouton muet, ni deux boutons au même nom.
 #[test]
 fn every_control_has_its_own_name() {
     for open in ["Panier et paiement", "Refaire la page d’accueil"] {
         let mut app = App::new(Options::default());
         app.click(open);
-        let mut seen = std::collections::BTreeMap::new();
-        for node in app.harness.query_all_by(|n| {
-            matches!(
-                n.role(),
-                Role::Button | Role::CheckBox | Role::RadioButton | Role::TextInput | Role::Slider
-            )
-        }) {
-            let node = node.accesskit_node();
-            let name = node.label().unwrap_or_default();
-            assert!(
-                !name.trim().is_empty(),
-                "sans nom : {:?} {:?}",
-                node.role(),
-                node.bounding_box()
-            );
-            *seen
-                .entry((format!("{:?}", node.role()), name))
-                .or_insert(0) += 1;
-        }
-        let twice: Vec<_> = seen.iter().filter(|(_, n)| **n > 1).collect();
-        assert!(twice.is_empty(), "noms en double : {twice:?}");
+        names_are_unique(&app);
     }
+}
+
+// --- Le plan partagé ---
+
+const PLAN: &str = "Vues du projet : Plan";
+
+fn write_plan(text: &str, expected: Option<Seq>) -> Command {
+    Command::WritePlan {
+        text: text.into(),
+        expected,
+        reason: "Ana l’a demandé".into(),
+    }
+}
+
+fn plan_seq(app: &App) -> Option<Seq> {
+    app.stored().plan.map(|p| p.seq)
+}
+
+#[test]
+fn a_plan_is_written_asked_for_and_changed() {
+    let mut app = App::new(Options::default());
+    let ana = Actor::Human("Ana".into());
+    let removed = write_plan("", plan_seq(&app));
+    app.store().execute(&ana, &removed, None).unwrap();
+    app.click(PLAN);
+    app.until("le plan retiré", |app| app.has("Pas encore de plan."));
+    let asked = copied(&mut app, "Le demander à une IA");
+    assert!(asked.contains("Site de la boulangerie") && asked.contains("plan_write"));
+
+    app.click("Écrire le plan");
+    assert!(app.node("Plan").is_focused(), "prêt à écrire");
+    app.write("Plan", "# Ouvrir le 8 janvier");
+    app.take_cues();
+    app.click("Enregistrer");
+    app.until("le plan écrit", |app| app.has("Modifier"));
+    let plan = app.stored().plan.unwrap();
+    assert_eq!(plan.text, "# Ouvrir le 8 janvier");
+    assert_eq!(plan.by, Author::Human("Ana".into()));
+    assert!(app.has("Ouvrir le 8 janvier") && !app.has("# Ouvrir"));
+
+    let asked = copied(&mut app, "Copier pour une IA");
+    assert!(asked.contains("plan_read"), "{asked}");
+    // Du clavier jusqu'au disque, sans la souris.
+    app.click("Modifier");
+    app.write("Plan", ", sans livraison");
+    app.harness
+        .key_press_modifiers(Modifiers::COMMAND, Key::Enter);
+    app.settle();
+    let text = app.stored().plan.unwrap().text;
+    assert_eq!(text, "# Ouvrir le 8 janvier, sans livraison");
+}
+
+/// Une IA réécrit le plan pendant qu'on le modifie : rien ne s'efface sans qu'on le sache.
+#[test]
+fn a_plan_rewritten_meanwhile_is_not_lost() {
+    let mut app = App::new(Options::default());
+    app.click(PLAN);
+    app.click("Modifier");
+    app.write("Plan", " Et le lundi ?");
+    app.agent("Vitrine", &write_plan("Le plan de Vitrine", plan_seq(&app)));
+    app.until("la nouvelle", |app| {
+        app.has("Vitrine a réécrit le plan pendant que tu écrivais.")
+    });
+    app.harness
+        .key_press_modifiers(Modifiers::COMMAND, Key::Enter);
+    app.settle();
+    assert_eq!(app.stored().plan.unwrap().text, "Le plan de Vitrine");
+
+    app.pass(1.0);
+    app.click("Enregistrer quand même");
+    app.until("mon texte", |app| {
+        app.stored().plan.unwrap().text.ends_with("Et le lundi ?")
+    });
+    app.settle();
+    let kept = "Voir la version de Vitrine, Aujourd’hui, 22:4";
+    assert!(app.has(kept), "{}", app.names());
+}
+
+#[test]
+fn an_older_plan_is_read_then_taken_back() {
+    let mut app = App::new(Options::default());
+    let now = app.stored().plan.unwrap().text;
+    app.click(PLAN);
+    app.click("Voir la version de Ana, Hier, 20:44");
+    assert!(!app.has("Qui répond aux messages le dimanche"));
+    app.click("Revenir au plan actuel");
+    assert!(app.has("Qui répond aux messages le dimanche"));
+    assert_eq!(
+        app.stored().plan.unwrap().text,
+        now,
+        "relire ne change rien"
+    );
+
+    app.click("Voir la version de Ana, Hier, 20:44");
+    app.pass(1.0);
+    app.click("Reprendre cette version");
+    app.until("la version reprise", |app| {
+        let text = app.stored().plan.unwrap().text;
+        text.len() < now.len() && now.starts_with(&text)
+    });
+    let EventBody::PlanWritten { reason, .. } = app.last_event().body else {
+        panic!("{:?}", app.last_event());
+    };
+    assert!(!reason.contains("Hier"), "un jour précis : {reason}");
+}
+
+/// Changer d'écran en pleine écriture ne perd rien.
+#[test]
+fn a_plan_being_written_waits_for_its_author() {
+    let mut app = App::new(Options::default());
+    app.click(PLAN);
+    app.click("Modifier");
+    app.write("Plan", " À suivre.");
+    app.click("Vues du projet : Tableau");
+    app.click("Ce qui t’attend : 3");
+    app.click("Site de la boulangerie");
+    app.click(PLAN);
+    assert!(app.has("À suivre."));
+    app.click("Retour");
+    assert!(!app.has("À suivre.") && app.has("Modifier"));
+}
+
+// --- Le dépôt et les branches ---
+
+const HOME: &str = "Refaire la page d’accueil";
+
+fn with_git(access: Result<(), Access>) -> Options {
+    Options {
+        git: Some(access),
+        ..Options::default()
+    }
+}
+
+fn project_menu(app: &mut App) {
+    app.node("Site de la boulangerie").focus();
+    app.settle();
+    app.click("Options de Site de la boulangerie");
+}
+
+/// Sans dépôt, l'application ne parle ni de branches ni de GitHub.
+#[test]
+fn without_a_repository_nothing_mentions_branches() {
+    let mut app = App::new(Options::default());
+    let silent = |app: &App| {
+        for word in ["Branche", "branche", "GitHub"] {
+            assert!(!app.has(word), "« {word} » :\n{}", app.names());
+        }
+    };
+    silent(&app);
+    app.click("Colonnes");
+    silent(&app);
+    app.press(Key::Escape);
+    app.click("Vues du projet : Kanban");
+    silent(&app);
+    app.click("Vues du projet : Tableau");
+    app.click(HOME);
+    silent(&app);
+    assert!(app.github.asked.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_repository_is_found_corrected_and_forgotten() {
+    let mut app = App::new(Options::default());
+    let found = "https://github.com/exemple/boulangerie";
+    *app.github.folder.lock().unwrap() = Some(found.into());
+    project_menu(&mut app);
+    app.click("Dépôt Git");
+    app.until("le dépôt trouvé", |app| {
+        app.has("Trouvé dans le dossier")
+    });
+    app.write("Dépôt Git", " non");
+    assert!(
+        app.has("Ce n’est pas l’adresse d’un dépôt."),
+        "{}",
+        app.names()
+    );
+    app.click("Enregistrer");
+    assert_eq!(app.stored().repository(), None, "refusée sans fermer");
+    app.node("Dépôt Git").focus();
+    app.press(Key::End);
+    for _ in 0..4 {
+        app.press(Key::Backspace);
+    }
+    app.click("Enregistrer");
+    app.until("le dépôt", |app| app.stored().repository() == Some(found));
+    app.until("la colonne", |app| app.has("Branche"));
+
+    project_menu(&mut app);
+    app.click("Dépôt Git");
+    app.click("Ne plus suivre de dépôt");
+    app.until("plus de dépôt", |app| app.stored().repository().is_none());
+    app.until("plus de colonne", |app| !app.has("Branche"));
+}
+
+#[test]
+fn a_branch_is_named_copied_and_opened() {
+    let mut app = App::new(with_git(Ok(())));
+    app.click(HOME);
+    let row = "Branche : pain-1-refaire-la-page-d-accueil, Demande n° 12, ouverte";
+    app.click(row);
+    assert_eq!(
+        copied(&mut app, "Copier le nom"),
+        "pain-1-refaire-la-page-d-accueil"
+    );
+    let pages = [
+        ("Voir sur GitHub", "tree/pain-1-refaire-la-page-d-accueil"),
+        ("Demande n° 12, ouverte", "pull/12"),
+    ];
+    for (button, page) in pages {
+        app.click(row);
+        let opened = app.opened_by_a_click_on(button);
+        assert_eq!(
+            opened,
+            [format!("https://github.com/exemple/boulangerie/{page}")]
+        );
+        app.settle();
+    }
+
+    // Une autre branche, puis un nom que Git refuserait.
+    let branch = |app: &App| task(&app.stored(), HOME).branch.clone();
+    app.click(row);
+    app.write("Nom de la branche", "accueil");
+    app.press(Key::Enter);
+    app.until("la branche", |app| branch(app) == "accueil");
+    app.until("la question", |app| {
+        app.github
+            .asked
+            .lock()
+            .unwrap()
+            .last()
+            .unwrap()
+            .iter()
+            .any(|n| n == "accueil")
+    });
+    app.settle();
+    app.click("Branche : accueil, Pas sur GitHub");
+    assert!(!app.has("Voir sur GitHub"), "elle n'y est pas");
+    app.take_cues();
+    app.write("Nom de la branche", "deux mots");
+    app.press(Key::Enter);
+    assert_eq!(branch(&app), "accueil");
+    assert_eq!(app.take_cues(), [Cue::Refuse]);
+}
+
+#[test]
+fn a_task_without_a_branch_is_offered_one() {
+    let mut app = App::new(with_git(Ok(())));
+    let title = "Écrire l’histoire de la maison";
+    app.click(title);
+    app.click("Branche : Aucune");
+    app.click("pain-5-ecrire-l-histoire-de-la-maison");
+    app.until("la branche", |app| {
+        task(&app.stored(), title).branch == "pain-5-ecrire-l-histoire-de-la-maison"
+    });
+    app.settle();
+    app.click("Branche : pain-5-ecrire-l-histoire-de-la-maison, Pas sur GitHub");
+    app.click("Détacher la branche");
+    app.until("plus de branche", |app| {
+        task(&app.stored(), title).branch.is_empty()
+    });
+}
+
+/// L'icône mène à la marche à suivre ; une fois ce poste connecté, elle disparaît.
+#[test]
+fn github_is_connected_from_this_computer() {
+    let mut app = App::new(with_git(Err(Access::NoCli)));
+    let before = app.last_event().seq;
+    let icon = "Connecter GitHub pour suivre la branche de « Refaire la page d’accueil »";
+    app.click(icon);
+    assert_eq!(copied(&mut app, "Copier"), "gh auth login");
+    let opened = app.opened_by_a_click_on("Ouvrir la page");
+    assert_eq!(opened, ["https://cli.github.com"]);
+    app.click("Vérifier");
+    assert!(app.has("Pas encore connecté."));
+
+    *app.github.access.lock().unwrap() = Err(Access::SignedOut);
+    app.click("Vérifier");
+    assert!(app.has("aucun compte n’y est connecté"));
+    *app.github.access.lock().unwrap() = Ok(());
+    app.click("Vérifier");
+    assert!(app.has("GitHub est connecté."));
+    app.click("Fermer");
+    assert!(!app.has(icon) && !app.has("Connecter GitHub"));
+    // Rien de cette connexion n'entre dans le projet.
+    assert_eq!(app.last_event().seq, before);
+}
+
+#[test]
+fn every_new_control_has_its_own_name() {
+    let screens: [(Options, &[&str]); 4] = [
+        (Options::default(), &[PLAN]),
+        (Options::default(), &[PLAN, "Modifier"]),
+        (with_git(Err(Access::NoCli)), &[HOME]),
+        (
+            with_git(Ok(())),
+            &[
+                HOME,
+                "Branche : pain-1-refaire-la-page-d-accueil, Demande n° 12, ouverte",
+            ],
+        ),
+    ];
+    for (options, clicks) in screens {
+        let mut app = App::new(options);
+        for name in clicks {
+            app.click(name);
+        }
+        names_are_unique(&app);
+    }
+}
+
+// --- Versions ---
+
+fn started_by(launcher: FakeLauncher) -> (App, Arc<FakeLauncher>) {
+    let launcher = Arc::new(launcher);
+    let app = App::new(Options {
+        launcher: Some(launcher.clone()),
+        ..Options::default()
+    });
+    (app, launcher)
+}
+
+#[test]
+fn a_new_version_is_offered_installed_and_told() {
+    let (mut app, launcher) = started_by(FakeLauncher::new(&["0.1.0"], &["0.2.0", "0.1.0"]));
+    assert!(app.has("TrackStorm 0.2.0"));
+    let notes = app.opened_by_a_click_on("Nouveautés de la 0.2.0");
+    assert!(notes[0].ends_with("/releases/tag/v0.2.0"), "{notes:?}");
+
+    let gate = launcher.gate.lock().unwrap();
+    app.node("Installer la 0.2.0").click();
+    app.until("Installation en cours", |app| app.has("Installation…"));
+    drop(gate);
+    app.settle();
+    assert!(!app.has("Installation…"));
+    assert!(app.has("TrackStorm 0.2.0 est installé. Il servira à la prochaine ouverture."));
+    app.pass(20.0);
+    assert!(app.has("est installé"), "on regardait peut-être ailleurs");
+    app.click("Fermer le message");
+    assert!(!app.has("0.2.0"));
+}
+
+#[test]
+fn an_offer_can_wait_and_a_failure_says_why() {
+    let mut launcher = FakeLauncher::new(&["0.1.0"], &["0.2.0"]);
+    launcher.broken = true;
+    let (mut app, _) = started_by(launcher);
+    app.click("Installer la 0.2.0");
+    assert!(app.has("Rien n’a été installé."));
+    assert!(app.has("Nouvelle version"), "on peut réessayer");
+    app.click("Plus tard");
+    assert!(!app.has("Nouvelle version"));
+}
+
+#[test]
+fn versions_are_chosen_added_and_removed_in_their_window() {
+    let launcher = FakeLauncher::new(&["0.0.9", "0.1.0"], &["1.0.0", "0.1.0"]);
+    let (mut app, launcher) = started_by(launcher);
+    assert!(!app.has("Nouvelle version"), "une majeure se choisit");
+    app.click("Réglages");
+    app.reach("Versions de TrackStorm");
+    app.click("Versions de TrackStorm");
+
+    app.click("Ouvrir la 0.0.9 par défaut");
+    let default = || launcher.settings.lock().unwrap().default.clone();
+    assert_eq!(default(), Some(version("0.0.9")));
+    app.click("Installer la 1.0.0");
+    assert!(app.has("est installé, à côté des autres versions."));
+    app.click("Toujours ouvrir la plus récente");
+    assert_eq!(default(), None);
+    app.click("Retirer la 0.0.9");
+    assert!(app.has("TrackStorm 0.0.9 est retiré."));
+    let left = launcher.installed().unwrap();
+    let left: Vec<_> = left.iter().map(|i| i.version.to_string()).collect();
+    assert_eq!(left, ["0.1.0", "1.0.0"]);
+    assert!(!app.has("Retirer la 0.1.0"), "celle qui tourne reste");
+
+    app.click("Chercher une nouvelle version chaque jour");
+    assert!(!launcher.settings.lock().unwrap().check_updates);
+    app.press(Key::Escape);
+    assert!(!app.has("Toujours ouvrir la plus récente"));
+}
+
+#[test]
+fn without_a_launcher_nothing_speaks_of_versions() {
+    let mut app = App::new(Options::default());
+    app.click("Réglages");
+    assert!(!app.has("Versions de TrackStorm"));
+}
+
+#[test]
+fn a_project_too_recent_leads_to_the_versions() {
+    let mut app = App::new(Options {
+        demo: false,
+        launcher: Some(Arc::new(FakeLauncher::new(&["0.1.0"], &["1.0.0"]))),
+        ..Options::default()
+    });
+    let path = app.dir.path().join("Demain.trackstorm");
+    std::fs::copy("../trackstorm-store/tests/data/format-1.trackstorm", &path).unwrap();
+    let base = rusqlite::Connection::open(&path).unwrap();
+    let later = "UPDATE schema_version SET version = 99";
+    base.execute_batch(later).unwrap();
+    drop(base);
+    *app.files.0.lock().unwrap() = Some(path);
+    app.click("Ouvrir un projet");
+    app.until("les versions", |app| app.has("Versions de TrackStorm"));
+    app.click("Versions de TrackStorm");
+    app.until("la suivante", |app| app.has("Installer la 1.0.0"));
 }

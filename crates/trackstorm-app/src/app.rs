@@ -6,14 +6,20 @@ use crate::{
     effects::{Arrivals, Effects, Seen},
     feed,
     files::{self, Files},
-    header, home, inbox, menus, motion,
+    git::REPOSITORY_DRAFT,
+    github::{self, Git, GitHub, Watched},
+    header, home, inbox,
+    journal::{Crash, variant_name},
+    menus, motion,
     notices::Notices,
     pictures::Pictures,
+    plan,
     rows::{BandKind, Tab, View},
     settings::{SavedLocation, SavedProject, Settings, SoundChoice},
     sheet, sidebar,
-    state::{Action, Cx, Place, ProjectState, Screen, SheetCache, Summary},
+    state::{Action, Cx, Dialog, Place, ProjectState, Screen, SheetCache, Summary},
     theme::{self, Palette},
+    versions::{Outcome, VersionSource, Versions},
     when::Zone,
     widgets,
     worker::{News, Problem, Request, Slot, Timing, Worker},
@@ -23,6 +29,7 @@ use egui::{Context, Id, Key, Modifiers, Rect, Ui, ViewportCommand, pos2, vec2};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
+    sync::{Arc, mpsc::TryRecvError},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use trackstorm_core::{Actor, Command, EventBody, Millis, NewTask, Project, TaskId};
@@ -50,6 +57,13 @@ pub struct Services {
     /// Numéro affiché dans les réglages. Fixe dans les tests : sinon chaque version changerait les
     /// captures de référence.
     pub version: &'static str,
+    /// Les versions installées par le lanceur ; `None` si l'application a démarré sans lui.
+    pub versions: Option<Arc<dyn VersionSource>>,
+    /// Dossier des journaux de l'application ; `None` s'ils ne peuvent pas s'écrire.
+    pub journals: Option<PathBuf>,
+    /// Le lancement précédent a planté.
+    pub crash: Option<Crash>,
+    pub git: Git,
 }
 
 impl Default for Services {
@@ -73,6 +87,10 @@ impl Default for Services {
                 .unwrap_or_else(|| "?".into()),
             server: None,
             version: env!("CARGO_PKG_VERSION"),
+            versions: None,
+            journals: None,
+            crash: None,
+            git: Git::default(),
         }
     }
 }
@@ -89,12 +107,14 @@ pub struct TrackStorm {
     /// Ce que contient le fichier des réglages.
     saved: Settings,
     worker: Worker,
+    github: GitHub,
     projects: Vec<ProjectState>,
     place: Place,
     screen: Screen,
     effects: Effects,
     pictures: Pictures,
     notices: Notices,
+    versions: Versions,
     pending: HashMap<u64, Pending>,
     next_slot: Slot,
     next_ticket: u64,
@@ -102,10 +122,14 @@ pub struct TrackStorm {
     attentive: bool,
     /// Fiche en train de se refermer : on la voit encore partir.
     leaving: Option<(Slot, TaskId)>,
+    /// Le fil des projets a planté : plus rien ne s'enregistre.
+    stopped: bool,
+    /// Dernier geste mis au journal.
+    noted: &'static str,
 }
 
 impl TrackStorm {
-    pub fn new(ctx: &Context, services: Services, open: Option<&Path>) -> Self {
+    pub fn new(ctx: &Context, mut services: Services, open: Option<&Path>) -> Self {
         let settings = services
             .settings_path
             .as_deref()
@@ -114,22 +138,38 @@ impl TrackStorm {
         theme::install(ctx);
         let wake = ctx.clone();
         let worker = Worker::start(services.timing, move || wake.request_repaint());
+        let wake = ctx.clone();
+        let git = std::mem::take(&mut services.git);
+        let github = GitHub::start(git, move || wake.request_repaint());
+        let wake = ctx.clone();
+        let source = services.versions.take();
+        let versions = Versions::new(source, services.version, move || wake.request_repaint());
+        let crash = services.crash.take();
+        let screen = Screen {
+            dialog: crash.as_ref().map(|_| Dialog::Crash),
+            crash,
+            ..Screen::default()
+        };
         let mut app = Self {
             saved: settings.clone(),
             settings,
             worker,
+            github,
             projects: Vec::new(),
             place: Place::Home,
-            screen: Screen::default(),
+            screen,
             effects: Effects::default(),
             pictures: Pictures::default(),
             notices: Notices::default(),
+            versions,
             pending: HashMap::new(),
             next_slot: 1,
             next_ticket: 1,
             summarised_at: 0,
             attentive: true,
             leaving: None,
+            stopped: false,
+            noted: "",
             services,
         };
         app.apply_settings(ctx);
@@ -151,7 +191,11 @@ impl TrackStorm {
 
     /// Une demande n'a pas encore sa réponse.
     pub fn is_waiting(&self) -> bool {
-        !self.pending.is_empty() || self.pictures.is_waiting()
+        let github = || self.projects.iter().any(|p| p.github.is_waiting());
+        !self.pending.is_empty()
+            || self.pictures.is_waiting()
+            || self.versions.is_working()
+            || github()
     }
 
     fn me(&self) -> String {
@@ -190,6 +234,7 @@ impl TrackStorm {
             seen: Seen::default(),
             summary: Summary::default(),
             sheet: SheetCache::default(),
+            github: Watched::default(),
         });
         slot
     }
@@ -262,7 +307,12 @@ impl TrackStorm {
     fn receive(&mut self, ctx: &Context) {
         let lang = self.settings.lang();
         let time = motion::now(ctx);
-        while let Some(news) = self.worker.try_next() {
+        loop {
+            let news = match self.worker.try_next() {
+                Ok(news) => news,
+                Err(TryRecvError::Empty) => return,
+                Err(TryRecvError::Disconnected) => return self.projects_stopped(),
+            };
             match news {
                 News::State {
                     slot,
@@ -302,6 +352,7 @@ impl TrackStorm {
                     }
                 }
                 News::Failed { slot, problem } => {
+                    log::warn!("projet injoignable : {}", variant_name(&problem));
                     if let Some(project) = self.project_mut(slot) {
                         let shared = matches!(project.location, SavedLocation::Shared { .. });
                         // Le mot de passe était peut-être faux : on le redemande.
@@ -349,6 +400,7 @@ impl TrackStorm {
                     self.refuse(text, time);
                 }
                 News::NotWritten { ticket, detail, .. } => {
+                    log::warn!("une écriture n'a pas abouti");
                     self.pending.remove(&ticket);
                     let text = lang.tr_with("app.not_written", &[("detail", &detail)]);
                     self.refuse(text, time);
@@ -372,6 +424,73 @@ impl TrackStorm {
         }
     }
 
+    /// Où en sont les branches du projet affiché. Fenêtre derrière, on ne demande rien.
+    fn follow_branches(&mut self) {
+        while let Some(news) = self.github.try_next() {
+            match news {
+                github::News::Branches {
+                    slot,
+                    repository,
+                    found,
+                } => {
+                    if let Err(access) = &found {
+                        log::info!("GitHub : {}", variant_name(access));
+                    }
+                    if let Some(project) = self.project_mut(slot) {
+                        project.github.receive(&repository, found);
+                    }
+                }
+                github::News::Repository { slot, found } => {
+                    // La fenêtre a pu se fermer, ou s'ouvrir pour un autre projet.
+                    let here = self.screen.dialog == Some(Dialog::Repository(slot));
+                    let draft = self.screen.draft(REPOSITORY_DRAFT);
+                    if let Some(found) = found.filter(|_| here && draft.is_empty()) {
+                        *draft = found;
+                        self.screen.repository_found = true;
+                    }
+                }
+            }
+        }
+        let slot = match self.place {
+            Place::Project(slot) => Some(slot),
+            _ => self.screen.open.map(|(slot, _)| slot),
+        };
+        let shown = |p: &&mut ProjectState| Some(p.slot) == slot;
+        if self.attentive
+            && let Some(project) = self.projects.iter_mut().find(shown)
+            && let Some(snapshot) = &project.snapshot
+        {
+            let every = self.github.every();
+            let request = project.github.next_request(project.slot, snapshot, every);
+            if let Some(request) = request {
+                self.github.ask(request);
+            }
+        }
+    }
+
+    /// Sans le fil des projets, un geste ne laisserait aucune trace : le dire, et ne plus en prendre.
+    fn projects_stopped(&mut self) {
+        if self.stopped {
+            return;
+        }
+        self.stopped = true;
+        log::error!("le fil des projets s'est arrêté");
+        self.pending.clear();
+        self.say_stopped();
+    }
+
+    fn say_stopped(&mut self) {
+        self.play(Sound::new(Cue::Refuse));
+        let text = self.settings.lang().tr("crash.stopped").to_owned();
+        self.notices.warn(text);
+    }
+
+    /// Pour les tests : comme si le fil des projets avait planté.
+    #[doc(hidden)]
+    pub fn stop_projects(&mut self) {
+        self.worker.stop();
+    }
+
     fn done(&mut self, pending: Pending) {
         if let Some(sound) = pending.sound {
             self.play(sound);
@@ -384,6 +503,9 @@ impl TrackStorm {
             self.screen.prompt = None;
         } else if draft.starts_with("description:") {
             self.screen.editing_description = None;
+        } else if draft.starts_with("plan:") {
+            self.screen.editing_plan = None;
+            self.screen.old_plan = None;
         }
     }
 
@@ -445,7 +567,21 @@ impl TrackStorm {
 
     // --- Gestes ---
 
+    /// Tirer une colonne ou le volume demande la même chose à chaque image : la noter une fois.
+    fn note(&mut self, action: &Action) {
+        let name = action.name();
+        let repeats = matches!(
+            action,
+            Action::View(..) | Action::Settings(_) | Action::Listen(_)
+        );
+        if !repeats || name != self.noted {
+            log::info!("action {name}");
+        }
+        self.noted = name;
+    }
+
     fn handle(&mut self, ctx: &Context, frame: &eframe::Frame, action: Action) {
+        self.note(&action);
         let lang = self.settings.lang();
         let time = motion::now(ctx);
         match action {
@@ -565,7 +701,68 @@ impl TrackStorm {
                 let text = lang.tr("app.removed_from_list").to_owned();
                 self.notices.add(text, false, time);
             }
+            Action::FindRepository(slot, folder) => {
+                let request = github::Request::Repository { slot, folder };
+                self.github.ask(request);
+            }
+            Action::CheckGitHub(slot) => {
+                if let Some(project) = self.project_mut(slot) {
+                    project.github.ask_again();
+                }
+            }
             Action::DismissNotice(id) => self.notices.dismiss(id),
+            Action::ShowJournals => {
+                let folder = self.services.journals.clone();
+                self.show_outside(folder);
+            }
+            Action::ShowCrashJournal => {
+                let journal = self.screen.crash.as_ref().map(|c| c.journal.clone());
+                self.show_outside(journal);
+            }
+            Action::ShowVersions => {
+                self.play(Sound::new(Cue::Open));
+                self.screen.dialog = Some(Dialog::Versions);
+                self.versions.fetch();
+            }
+            Action::FetchVersions => self.versions.fetch(),
+            Action::InstallVersion(version) => self.versions.install(&version),
+            Action::RemoveVersion(version) => self.versions.remove(&version),
+            Action::OpenByDefault(version) => {
+                let problem = self.versions.set_default(version);
+                self.tell_versions(problem, time);
+            }
+            Action::CheckVersionsDaily(on) => {
+                let problem = self.versions.check_daily(on);
+                self.tell_versions(problem, time);
+            }
+            Action::DismissOffer => self.versions.dismiss_offer(),
+        }
+    }
+
+    /// Ce qu'une installation, un retrait ou une recherche a donné.
+    fn tell_versions(&mut self, outcomes: impl IntoIterator<Item = Outcome>, time: f64) {
+        for outcome in outcomes {
+            let text = outcome.text(self.settings.lang());
+            if outcome.is_error() {
+                self.play(Sound::new(Cue::Refuse));
+                self.notices.warn(text);
+            } else if matches!(outcome, Outcome::Installed { .. }) {
+                // Le téléchargement a pu être long : on regardait peut-être ailleurs.
+                self.play(Sound::new(Cue::Create));
+                self.notices.keep(text);
+            } else {
+                self.play(Sound::new(Cue::Close));
+                self.notices.add(text, false, time);
+            }
+        }
+    }
+
+    /// Un fichier ou un dossier, hors de TrackStorm.
+    fn show_outside(&mut self, path: Option<PathBuf>) {
+        if let Some(path) = path
+            && let Err(error) = self.services.files.open(&path)
+        {
+            log::warn!("ouverture refusée par le système : {error}");
         }
     }
 
@@ -579,6 +776,7 @@ impl TrackStorm {
         self.screen.last_picked = None;
         self.screen.renaming = None;
         self.screen.feed_limit = 0;
+        self.screen.old_plan = None;
         let stays = match (place, self.screen.open) {
             (Place::Project(slot), Some((of, _))) => slot == of,
             _ => false,
@@ -649,6 +847,12 @@ impl TrackStorm {
         sound: Option<Sound>,
         draft: Option<String>,
     ) {
+        for command in &commands {
+            log::info!("commande {}", variant_name(command));
+        }
+        if self.stopped {
+            return self.say_stopped();
+        }
         let ticket = self.next_ticket;
         self.next_ticket += 1;
         self.pending.insert(ticket, Pending { sound, draft });
@@ -689,6 +893,7 @@ impl TrackStorm {
             seen: Seen::default(),
             summary: Summary::default(),
             sheet: SheetCache::default(),
+            github: Watched::default(),
         });
         self.play(Sound::new(Cue::Create));
         self.go(Place::Project(slot));
@@ -776,6 +981,7 @@ impl TrackStorm {
             (Key::Num1, Tab::Sheet),
             (Key::Num2, Tab::Board),
             (Key::Num3, Tab::Feed),
+            (Key::Num4, Tab::Plan),
         ] {
             if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, key)) {
                 actions.push(Action::View(slot, Box::new(move |view| view.tab = tab)));
@@ -810,6 +1016,7 @@ impl TrackStorm {
             settings: &self.settings,
             server: self.services.server.clone(),
             version: self.services.version,
+            versions: &self.versions,
             screen: &mut self.screen,
             effects: &self.effects,
             pictures: &mut self.pictures,
@@ -926,6 +1133,7 @@ impl TrackStorm {
             Tab::Sheet => "tab-sheet",
             Tab::Board => "tab-board",
             Tab::Feed => "tab-feed",
+            Tab::Plan => "tab-plan",
         };
         widgets::within(ui, below, name, |ui| {
             // Une vue entre en se posant ; ses boutons répondent déjà.
@@ -938,6 +1146,7 @@ impl TrackStorm {
                 Tab::Sheet => sheet::show(ui, cx, project),
                 Tab::Board => board::show(ui, cx, project),
                 Tab::Feed => feed::show(ui, cx, project),
+                Tab::Plan => plan::show(ui, cx, project),
             });
         });
     }
@@ -994,8 +1203,12 @@ impl eframe::App for TrackStorm {
             self.worker.ask(Request::Attentive(focused));
         }
         self.receive(ctx);
+        self.follow_branches();
         self.refresh_summaries(ctx);
         let time = motion::now(ctx);
+        self.versions.look((self.services.clock)());
+        let outcomes = self.versions.receive();
+        self.tell_versions(outcomes, time);
         self.effects.forget_finished(time);
         self.notices.forget_old(time);
         ctx.request_repaint_after(TICK);

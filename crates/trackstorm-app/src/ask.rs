@@ -45,7 +45,7 @@ pub fn show(
 
 /// Un clic qui décide à la place de la personne. À la souris, il ne compte pas sur ce qui vient de
 /// se déplacer sous le pointeur ; le clavier vise un bouton précis.
-fn decides(response: &Response, steady: bool) -> bool {
+pub fn decides(response: &Response, steady: bool) -> bool {
     response.clicked() && (steady || !response.clicked_by(PointerButton::Primary))
 }
 
@@ -329,6 +329,7 @@ pub fn claim(task: &Task) -> Command {
         task: task.id,
         scope: String::new(),
         reason: String::new(),
+        branch: String::new(),
     }
 }
 

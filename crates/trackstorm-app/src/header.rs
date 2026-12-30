@@ -55,8 +55,14 @@ pub fn show(ui: &mut Ui, cx: &mut Cx<'_>, project: &ProjectState, rect: Rect) ->
     }
     right -= width + 12.0;
 
-    let tabs = [Tab::Sheet, Tab::Board, Tab::Feed];
-    let labels = ["app.tab_sheet", "app.tab_board", "app.tab_feed"].map(|k| cx.tr(k));
+    let tabs = [Tab::Sheet, Tab::Board, Tab::Feed, Tab::Plan];
+    let keys = [
+        "app.tab_sheet",
+        "app.tab_board",
+        "app.tab_feed",
+        "app.tab_plan",
+    ];
+    let labels = keys.map(|k| cx.tr(k));
     let tabs_width = widgets::segmented_width(ui, &labels);
     let title = theme::semibold(18.0);
     let left = rect.left() + pad;
@@ -106,7 +112,8 @@ pub fn show(ui: &mut Ui, cx: &mut Cx<'_>, project: &ProjectState, rect: Rect) ->
         cx.change_view(slot, move |view| view.tab = tab);
     }
     x += tabs_width;
-    if view.tab == Tab::Feed {
+    // Rien à filtrer ni à chercher dans ces deux-là.
+    if matches!(view.tab, Tab::Feed | Tab::Plan) {
         return row(line) + 28.0 - rect.top();
     }
     if right - x < tools_width {
@@ -198,6 +205,7 @@ fn sort_key(column: Column) -> &'static str {
         Column::Title => "app.sorted_title",
         Column::Phase => "app.sorted_phase",
         Column::Owner => "app.sorted_owner",
+        Column::Branch => "app.sorted_branch",
         Column::News => "app.sorted_news",
         Column::Priority => "app.sorted_priority",
         Column::Progress => "app.sorted_progress",

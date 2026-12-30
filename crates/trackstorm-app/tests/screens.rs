@@ -2,10 +2,12 @@
 
 mod common;
 
-use common::{App, Options};
+use common::{App, FakeLauncher, Options};
 use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
+use std::sync::Arc;
 use trackstorm_app::settings::ThemeChoice;
+use trackstorm_git::Access;
 use trackstorm_i18n::Lang;
 
 fn dark() -> Options {
@@ -185,4 +187,194 @@ fn board_held() {
     let lane = app.harness.get_by_label("Terminé : 1").rect().center();
     app.carry(from, lane + egui::vec2(-30.0, 300.0));
     app.snapshot("board_held");
+}
+
+fn after_a_crash(options: Options) -> Options {
+    Options {
+        crash: Some(trackstorm_app::journal::Crash {
+            journal: "/journaux/trackstorm-1.txt".into(),
+            version: "0.1.0".into(),
+            place: "crates/trackstorm-app/src/sheet.rs:12:9".into(),
+        }),
+        ..options
+    }
+}
+
+#[test]
+fn crash() {
+    App::new(after_a_crash(Options::default())).snapshot("crash_light");
+}
+
+#[test]
+fn crash_dark() {
+    App::new(after_a_crash(dark())).snapshot("crash_dark");
+}
+
+/// Les textes les plus longs, dans la plus petite fenêtre.
+#[test]
+fn crash_german() {
+    let options = Options {
+        size: [760.0, 520.0],
+        ..speaking(Lang::De)
+    };
+    App::new(after_a_crash(options)).snapshot("crash_german");
+}
+
+/// Trois versions installées, dont celle-ci, et de quoi en installer d'autres.
+fn with_launcher(options: Options) -> Options {
+    let published = ["1.0.0-beta.1", "0.2.1", "0.2.0", "0.1.0", "0.0.9"];
+    let launcher = FakeLauncher::new(&["0.0.8", "0.0.9", "0.1.0"], &published);
+    Options {
+        launcher: Some(Arc::new(launcher)),
+        ..options
+    }
+}
+
+#[test]
+fn version_offer() {
+    App::new(with_launcher(Options::default())).snapshot("version_offer");
+}
+
+/// Les textes les plus longs, dans la plus petite fenêtre.
+#[test]
+fn version_offer_german() {
+    let options = Options {
+        size: [760.0, 520.0],
+        ..speaking(Lang::De)
+    };
+    App::new(with_launcher(options)).snapshot("version_offer_german");
+}
+
+fn versions_window(options: Options, menu: &str, title: &str) -> App {
+    let mut app = App::new(with_launcher(options));
+    app.click(menu);
+    app.reach(title);
+    app.click(title);
+    app
+}
+
+#[test]
+fn versions_dark() {
+    versions_window(dark(), "Réglages", "Versions de TrackStorm").snapshot("versions_dark");
+}
+
+#[test]
+fn versions_german() {
+    let options = Options {
+        size: [760.0, 520.0],
+        ..speaking(Lang::De)
+    };
+    versions_window(options, "Einstellungen", "Versionen von TrackStorm")
+        .snapshot("versions_german");
+}
+
+// --- Le plan ---
+
+const PLAN: &str = "Vues du projet : Plan";
+
+#[test]
+fn plan() {
+    let mut app = App::new(Options::default());
+    app.click(PLAN);
+    app.snapshot("plan");
+}
+
+#[test]
+fn plan_written() {
+    let mut app = App::new(dark());
+    app.click(PLAN);
+    app.click("Modifier");
+    app.snapshot("plan_written_dark");
+}
+
+#[test]
+fn plan_small() {
+    let mut app = App::new(Options {
+        size: [860.0, 620.0],
+        ..speaking(Lang::De)
+    });
+    app.click("Projektansichten: Plan");
+    app.snapshot("plan_small_german");
+}
+
+/// Une version d'avant, relue sans toucher à celle d'aujourd'hui.
+#[test]
+fn plan_before() {
+    let mut app = App::new(Options::default());
+    app.click(PLAN);
+    app.click("Voir la version de Ana, Hier, 20:44");
+    app.snapshot("plan_before");
+}
+
+// --- Les branches ---
+
+fn with_git(access: Result<(), Access>) -> Options {
+    Options {
+        git: Some(access),
+        ..Options::default()
+    }
+}
+
+#[test]
+fn branches() {
+    App::new(with_git(Ok(()))).snapshot("branches");
+}
+
+#[test]
+fn branches_without_github() {
+    let mut app = App::new(Options {
+        theme: ThemeChoice::Dark,
+        ..with_git(Err(Access::NoCli))
+    });
+    app.snapshot("branches_no_github_dark");
+}
+
+#[test]
+fn branch_of_a_card() {
+    let mut app = card(with_git(Ok(())), "Refaire la page d’accueil");
+    app.click("Branche : pain-1-refaire-la-page-d-accueil, Demande n° 12, ouverte");
+    app.snapshot("branch_menu");
+}
+
+#[test]
+fn branches_on_the_board() {
+    let mut app = App::new(with_git(Ok(())));
+    app.click("Vues du projet : Kanban");
+    app.snapshot("board_branches");
+}
+
+#[test]
+fn connecting_github() {
+    let mut app = App::new(with_git(Err(Access::NoCli)));
+    app.click("Connecter GitHub pour suivre la branche de « Panier et paiement »");
+    app.snapshot("connect_github");
+}
+
+#[test]
+fn a_github_account_without_access() {
+    let mut app = card(
+        Options {
+            size: [860.0, 620.0],
+            theme: ThemeChoice::Dark,
+            lang: Lang::De,
+            ..with_git(Err(Access::Forbidden))
+        },
+        "Basket and payment",
+    );
+    app.click("GitHub verbinden");
+    app.snapshot("connect_github_forbidden");
+}
+
+#[test]
+fn repository_window() {
+    let mut app = App::new(Options::default());
+    *app.github.folder.lock().unwrap() = Some(common::demo::REPOSITORY.into());
+    app.node("Site de la boulangerie").hover();
+    app.settle();
+    app.click("Options de Site de la boulangerie");
+    app.click("Dépôt Git");
+    app.until("le dépôt trouvé", |app| {
+        app.has("Trouvé dans le dossier")
+    });
+    app.snapshot("repository");
 }

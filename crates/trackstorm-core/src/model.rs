@@ -237,6 +237,8 @@ pub struct Task {
     pub summary: Option<Stamped>,
     /// Dernier compte rendu : ce qui se passe sur la tâche, en une phrase.
     pub last_report: Option<Stamped>,
+    /// Sa branche Git, ou vide : voir [`Project::branch_of`].
+    pub branch: String,
 }
 
 impl Task {
@@ -341,6 +343,11 @@ pub struct Project {
     /// Lettres et chiffres en majuscules, devant le numéro des tâches.
     pub prefix: String,
     pub goal: String,
+    /// Le plan partagé. L'événement qui l'a écrit lui sert de révision.
+    pub plan: Option<Stamped>,
+    /// Son dépôt Git ([`crate::normalize_repository`]). `None` : personne ne l'a dit ; vide : une
+    /// personne a dit qu'il n'y en a pas.
+    pub repository: Option<String>,
     pub policy: ClosingPolicy,
     pub created_at: Millis,
     pub next_task: i64,
@@ -415,14 +422,28 @@ impl Project {
 
     /// La rubrique où ranger la tâche : la sienne, sinon celle de son parent.
     pub fn group_of<'a>(&'a self, task: &'a Task) -> &'a str {
+        self.own_or_inherited(task, |t| &t.group)
+    }
+
+    fn own_or_inherited<'a>(&'a self, task: &'a Task, read: fn(&Task) -> &String) -> &'a str {
         let mut task = task;
-        while task.group.is_empty() {
+        while read(task).is_empty() {
             match task.parent.and_then(|id| self.task(id)) {
                 Some(parent) => task = parent,
                 None => break,
             }
         }
-        &task.group
+        read(task)
+    }
+
+    /// Le dépôt Git du projet, s'il en a un. Sans lui, les branches ne se montrent pas.
+    pub fn repository(&self) -> Option<&str> {
+        self.repository.as_deref().filter(|r| !r.is_empty())
+    }
+
+    /// La branche où se fait la tâche : la sienne, sinon celle de son parent. Vide : aucune.
+    pub fn branch_of<'a>(&'a self, task: &'a Task) -> &'a str {
+        self.own_or_inherited(task, |t| &t.branch)
     }
 
     pub fn closer(&self, task: &Task) -> Closer {

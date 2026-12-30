@@ -17,6 +17,8 @@ const FOLLOWED: &str = "People follow this task live and see only what you write
     task_note as soon as each step ends, not one at the end: what you found, a first version that \
     runs (with a screenshot if it can be seen), a criterion verified (with its evidence), a problem \
     met.";
+const ON_BRANCH: &str = "of the project's repository: create it if it does not exist yet. If you \
+    have to use another one, give its name with task_update (branch).";
 const BLOCKED: &str = "The task is blocked until a person answers. Ask the user now, in the chat \
     too, then stop working on it or take another ready task. The answer will be in task_get.";
 const IN_REVIEW: &str = "Submitted. A person must now validate it in TrackStorm: tell the user. \
@@ -117,6 +119,17 @@ pub fn answer(projects: &mut Projects, tool: &str, arguments: Value, client: Str
                 Ok(written(desk, task).json())
             })
         }
+        "plan_read" => {
+            let args: args::ReadPlan = parse(arguments)?;
+            let (project, session) = (args.project.as_deref(), args.session.as_deref());
+            projects.with(project, None, session, |desk| Ok(desk.view().plan()))
+        }
+        "plan_write" => {
+            let args: args::WritePlan = parse(arguments)?;
+            projects.with(args.project.as_deref(), None, Some(&args.session), |desk| {
+                write_plan(desk, &args)
+            })
+        }
         "events_list" => {
             let args: args::Events = parse(arguments)?;
             projects.with(
@@ -186,6 +199,7 @@ fn register(desk: &mut Desk, args: args::Register, client: String) -> Reply {
         }
     };
     desk.welcome(id)?;
+    desk.find_repository();
     let project = desk.project();
     let number = project.session(id).map_or(0, |s| s.number);
     let undeclared = (!missing.is_empty()).then(|| {
@@ -195,6 +209,7 @@ fn register(desk: &mut Desk, args: args::Register, client: String) -> Reply {
     Ok(Fields::default()
         .add("session", format!("S{number}"))
         .add("project", format!("{} ({})", project.name, project.prefix))
+        .add("repository", project.repository())
         .add("already_registered", known.map(|_| true))
         .add("undeclared", undeclared)
         .add("next", REGISTERED)
@@ -224,7 +239,8 @@ fn list(desk: &mut Desk, args: &args::List) -> Reply {
         .filter(|t| {
             let reference = project.task_ref(t.id);
             let group = project.group_of(t);
-            let text = format!("{reference} {} {group} {}", t.title, t.description);
+            let branch = view.branch(t).unwrap_or_default();
+            let text = format!("{reference} {} {group} {branch} {}", t.title, t.description);
             let text = fold(&text);
             words.split_whitespace().all(|w| text.contains(w))
         })
@@ -369,6 +385,7 @@ fn update(desk: &mut Desk, args: &args::Update) -> Reply {
         remove_requires: desk.tasks(&args.remove_requires)?,
         add_related: desk.tasks(&args.add_related)?,
         remove_related: desk.tasks(&args.remove_related)?,
+        branch: args.branch.clone(),
     };
     let reason = args.reason.clone();
     let command = match args.cancel {
@@ -395,10 +412,16 @@ fn claim(desk: &mut Desk, args: &args::Claim) -> Reply {
             task,
             scope,
             reason: args.reason.clone(),
+            branch: args.branch.clone(),
         },
     })?;
     let mut shown = show(desk, task, false)?;
-    shown["next"] = FOLLOWED.into();
+    let branch = desk
+        .project()
+        .task(task)
+        .and_then(|t| desk.view().branch(t));
+    let branch = branch.map(|branch| format!("Do it on the Git branch {branch} {ON_BRANCH} "));
+    shown["next"] = (branch.unwrap_or_default() + FOLLOWED).into();
     Ok(shown)
 }
 
@@ -553,6 +576,19 @@ fn submit(desk: &mut Desk, summary: String, task: &str, proofs: &[args::Evidence
         _ => CLOSED,
     });
     Ok(written(desk, task).add("next", next).json())
+}
+
+fn write_plan(desk: &mut Desk, args: &args::WritePlan) -> Reply {
+    let done = desk.act(&Command::WritePlan {
+        text: args.text.clone(),
+        expected: args.revision,
+        reason: args.reason.clone(),
+    })?;
+    let revision = desk.project().plan.as_ref().map(|p| p.seq);
+    Ok(Fields::default()
+        .add("changed", !done.events.is_empty())
+        .add("revision", revision)
+        .json())
 }
 
 fn events(desk: &mut Desk, args: &args::Events) -> Reply {

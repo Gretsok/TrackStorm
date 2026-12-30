@@ -1,12 +1,21 @@
 //! Les règles qu'un état doit toujours respecter. Contrôlées après chaque lecture d'un fichier, qui
 //! peut être abîmé ou hostile, et par les tests aléatoires après chaque commande.
 
-use crate::model::*;
+use crate::{model::*, repository::*};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl Project {
     /// La première règle brisée, en clair, pour un message d'erreur technique.
     pub fn check(&self) -> Result<(), String> {
+        // Ces deux-là finissent dans une adresse qu'on ouvre ou une commande qu'on lance.
+        if let Some(repository) = &self.repository
+            && normalize_repository(repository).as_ref() != Some(repository)
+        {
+            return Err("invalid repository".into());
+        }
+        if self.plan.as_ref().is_some_and(|p| p.seq > self.last_seq) {
+            return Err("plan from the future".into());
+        }
         let mut numbers = BTreeSet::new();
         let mut questions = BTreeSet::new();
         for task in self.all_tasks() {
@@ -14,6 +23,9 @@ impl Project {
             let fail = |what: &str| Err(format!("{name}: {what}"));
             if !(1..self.next_task).contains(&task.number) || !numbers.insert(task.number) {
                 return fail("invalid or duplicate number");
+            }
+            if !task.branch.is_empty() && !valid_branch(&task.branch) {
+                return fail("invalid branch");
             }
             for id in task
                 .requires

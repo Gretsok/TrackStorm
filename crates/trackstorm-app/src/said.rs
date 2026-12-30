@@ -2,7 +2,9 @@
 //! timeline, dans l'activité et dans la cellule « Dernière nouvelle ».
 
 use crate::{snapshot::Snapshot, when};
-use trackstorm_core::{Author, Event, EventBody, Expected, Field, FieldChange, Phase, Priority};
+use trackstorm_core::{
+    Author, Event, EventBody, Expected, Field, FieldChange, Phase, Priority, repository_label,
+};
 use trackstorm_i18n::Lang;
 use trackstorm_text::Phrases;
 
@@ -32,7 +34,13 @@ pub fn said(lang: Lang, snapshot: &Snapshot, event: &Event) -> Said {
         EventBody::SessionRegistered { .. } => String::new(),
         // Le titre est déjà au-dessus.
         EventBody::TaskCreated { .. } => String::new(),
-        EventBody::Claimed { scope, reason, .. } => {
+        EventBody::Claimed {
+            scope,
+            reason,
+            branch,
+            ..
+        } => {
+            add("field.branch", branch);
             add("field.reason", reason);
             scope.clone()
         }
@@ -83,6 +91,8 @@ pub fn said(lang: Lang, snapshot: &Snapshot, event: &Event) -> Said {
             summary.clone()
         }
         EventBody::Closed { comment } => comment.clone(),
+        // Le plan se lit dans son onglet, jamais au fil de l'activité.
+        EventBody::PlanWritten { reason, .. } => reason.clone(),
         EventBody::SentBack { reason, .. }
         | EventBody::Cancelled { reason }
         | EventBody::Reopened { reason }
@@ -115,6 +125,8 @@ fn changed_key(field: Field) -> Option<&'static str> {
         Field::Description => "app.changed_description",
         Field::Tag => "app.changed_tags",
         Field::Criterion => "app.changed_criteria",
+        Field::Repository => "app.changed_repository",
+        Field::Branch => "app.changed_branch",
         _ => return None,
     })
 }
@@ -135,6 +147,8 @@ fn field_name(lang: Lang, change: &FieldChange) -> String {
         Field::Criterion => "app.point",
         Field::Requires => "field.requires",
         Field::Related => "field.related",
+        Field::Repository => "field.repository",
+        Field::Branch => "field.branch",
     };
     lang.tr(key).to_lowercase()
 }
@@ -147,6 +161,7 @@ fn value(lang: Lang, change: &FieldChange) -> String {
             .find(|p| format!("{p:?}") == text)
             .map_or(text.to_owned(), |p| lang.tr(priority_key(p)).to_owned()),
         Field::Due => when::parse(text).map_or(text.to_owned(), |day| when::long_day(lang, day)),
+        Field::Repository => repository_label(text).to_owned(),
         _ => text.to_owned(),
     };
     if change.after.is_empty() {

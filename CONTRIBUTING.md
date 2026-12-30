@@ -189,12 +189,41 @@ Installer un correctif ne doit rien coûter à personne, et surtout pas à une �
 base. Il ne change donc ni le schéma ni le sens des données. `cargo xtask bump patch` le refuse si
 `trackstorm_store::FORMAT` a changé depuis la version précédente ; il faut alors une mineure.
 
-### Signature
+### Le lanceur
 
-Les versions ne sont pas encore signées. Les sommes SHA-256 sont publiées au même endroit que les
-archives : elles protègent d'un téléchargement abîmé, pas de quelqu'un qui remplacerait les fichiers
-sur GitHub. ArchiBald a de quoi signer (`cargo xtask signing-key`), à reprendre quand le mainteneur
-créera une clé.
+Le lanceur (`crates/trackstorm-launcher`, conception dans [docs/lanceur.md](docs/lanceur.md)) a son propre
+numéro, dans son `Cargo.toml`, ses propres journaux à côté, et ses tags `launcher-v…`. Une note qui le
+concerne va dans **ses** journaux. On le publie de la même façon, seul ou avec l'application :
+
+```sh
+cargo xtask bump launcher minor   # numéro et journaux du lanceur
+cargo xtask notes launcher
+```
+
+Le workflow **Publication** publie chaque paquet dont le tag n'existe pas encore. Le lanceur est marqué
+« Latest » sur GitHub, car c'est lui que le README fait télécharger ; l'application ne l'est jamais. Si
+une version de l'application demande un lanceur plus récent, monter `min_launcher` dans
+`[workspace.metadata.trackstorm]` du `Cargo.toml` racine, et publier ce lanceur avant ou avec elle.
+
+### Signature des versions
+
+Les sommes SHA-256 sont publiées au même endroit que les archives : elles protègent d'un téléchargement
+abîmé, pas de quelqu'un qui remplacerait les fichiers d'une version sur GitHub. `SHA256SUMS` peut donc être
+signé (Ed25519), et l'application comme le lanceur contrôlent cette signature avant d'installer. Elle n'est
+**exigée qu'une fois la clé publique présente** dans `crates/trackstorm-versions/release-key.pem`. Mise en
+place, une seule fois, sur la machine du mainteneur :
+
+1. `gh auth login` si ce n'est pas déjà fait, avec un compte administrateur du dépôt.
+2. `cargo xtask signing-key ../trackstorm-release-key` : crée la paire, limite l'environnement GitHub
+   `publication` à la branche `main`, y met la clé privée (secret `RELEASE_SIGNING_KEY`) et ajoute la clé
+   publique à `release-key.pem`.
+3. Ranger le fichier `../trackstorm-release-key` dans un gestionnaire de mots de passe, puis l'effacer.
+4. Commiter `release-key.pem`, par une pull request.
+
+À faire **avant de publier le premier lanceur** : un lanceur publié sans clé ne contrôlera jamais de
+signature, et il faudrait le mettre à jour pour que la protection commence. Une version publiée sans
+signature serait, elle, refusée par les lanceurs suivants. Changer de clé oblige tout le monde à
+retélécharger le lanceur : ne pas la perdre.
 
 ### Correctif urgent
 

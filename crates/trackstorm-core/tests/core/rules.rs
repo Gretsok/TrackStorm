@@ -216,6 +216,7 @@ fn a_person_takes_over_a_working_agent_only_with_a_reason() {
             task,
             scope: String::new(),
             reason,
+            branch: String::new(),
         },
     );
     // Une personne n'expire pas.

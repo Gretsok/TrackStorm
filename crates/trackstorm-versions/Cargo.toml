@@ -1,0 +1,30 @@
+[package]
+name = "trackstorm-versions"
+description = "Versions installées côte à côte : choix, liste publiée, installation vérifiée"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+directories.workspace = true
+ed25519-dalek.workspace = true
+flate2.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tar.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+trackstorm-i18n.workspace = true
+ureq.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

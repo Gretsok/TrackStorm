@@ -1,23 +1,48 @@
-//! Les rares fenêtres posées par-dessus : relier une IA, renommer un projet.
+//! Les rares fenêtres posées par-dessus : relier une IA, un dépôt ou GitHub, renommer un projet,
+//! dire un plantage, gérer les versions.
 
 use crate::{
     ask::copy_box,
+    crash, git,
+    journal::Crash,
     motion,
     settings::SavedLocation,
     state::{Action, Cx, Dialog, ProjectState},
     theme::{self, BODY, SMALL},
+    versions_view,
     widgets::{self, Button, Field, Look},
+    worker::Slot,
 };
 use egui::{Id, Key, Rect, Sense, Ui, pos2, vec2};
 use trackstorm_core::Command;
 use trackstorm_sound::{Cue, Sound};
 
+enum Content<'a> {
+    ConnectAi(&'a ProjectState),
+    Rename(&'a ProjectState),
+    Repository(&'a ProjectState),
+    GitHub(&'a ProjectState),
+    Crash(Crash),
+    Versions,
+}
+
+fn project(projects: &[ProjectState], slot: Slot) -> Option<&ProjectState> {
+    projects.iter().find(|p| p.slot == slot)
+}
+
 pub fn show(ui: &Ui, cx: &mut Cx<'_>, projects: &[ProjectState], screen: Rect) {
     let Some(dialog) = cx.screen.dialog else {
         return;
     };
-    let (Dialog::ConnectAi(slot) | Dialog::RenameProject(slot)) = dialog;
-    let Some(project) = projects.iter().find(|p| p.slot == slot) else {
+    let content = match dialog {
+        Dialog::ConnectAi(slot) => project(projects, slot).map(Content::ConnectAi),
+        Dialog::RenameProject(slot) => project(projects, slot).map(Content::Rename),
+        Dialog::Repository(slot) => project(projects, slot).map(Content::Repository),
+        Dialog::ConnectGitHub(slot) => project(projects, slot).map(Content::GitHub),
+        Dialog::Crash => cx.screen.crash.clone().map(Content::Crash),
+        Dialog::Versions => Some(Content::Versions),
+    };
+    let Some(content) = content else {
         cx.screen.dialog = None;
         return;
     };
@@ -60,9 +85,15 @@ pub fn show(ui: &Ui, cx: &mut Cx<'_>, projects: &[ProjectState], screen: Rect) {
                     // Un clic dans la fenêtre ne la ferme pas.
                     let inside = ui.max_rect().expand(20.0);
                     ui.interact(inside, id.with("inside"), Sense::click());
-                    match dialog {
-                        Dialog::ConnectAi(_) => connect(ui, cx, project, &mut close),
-                        Dialog::RenameProject(_) => rename(ui, cx, project, &mut close),
+                    match &content {
+                        Content::ConnectAi(project) => connect(ui, cx, project, &mut close),
+                        Content::Rename(project) => rename(ui, cx, project, &mut close),
+                        Content::Repository(project) => {
+                            git::repository(ui, cx, project, &mut close);
+                        }
+                        Content::GitHub(project) => git::connection(ui, cx, project, &mut close),
+                        Content::Crash(found) => crash::show(ui, cx, found, &mut close),
+                        Content::Versions => versions_view::show(ui, cx, screen, &mut close),
                     }
                 });
             });
@@ -77,7 +108,8 @@ pub fn show(ui: &Ui, cx: &mut Cx<'_>, projects: &[ProjectState], screen: Rect) {
     }
 }
 
-/// Le programme que les IA lancent, livré à côté de l'application.
+/// Le programme que les IA lancent, livré à côté de l'application. Celui du lanceur, s'il y en a
+/// un, passe devant (`Cx::server`).
 fn server_path() -> String {
     let name = format!("trackstorm-mcp{}", std::env::consts::EXE_SUFFIX);
     let here = std::env::current_exe().ok();
