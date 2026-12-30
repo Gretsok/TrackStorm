@@ -44,6 +44,11 @@ suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de
 - Si TrackStorm ne peut plus rien enregistrer, il le dit aussitôt. Vos gestes se perdaient sans que rien ne
   le montre.
 
+### Sécurité
+
+- Sous Linux, deux composants qui servent aux lecteurs d'écran sont mis à jour : un autre programme de
+  l'ordinateur pouvait épuiser la mémoire de TrackStorm.
+
 ## [0.1.1] - 2026-12-29
 
 ### Corrections

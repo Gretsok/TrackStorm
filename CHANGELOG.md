@@ -43,6 +43,11 @@ Every change that matters to TrackStorm users, newest first. The format follows
 - If TrackStorm can no longer save anything, it says so at once. Your actions were lost with nothing to show
   it.
 
+### Security
+
+- On Linux, two components used for screen readers are updated: another program on the computer could make
+  TrackStorm use up its memory.
+
 ## [0.1.1] - 2026-12-29
 
 ### Fixed
