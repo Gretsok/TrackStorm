@@ -4721,7 +4721,7 @@ checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
 
 [[package]]
 name = "trackstorm-app"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "directories",
  "eframe",
@@ -4750,7 +4750,7 @@ dependencies = [
 
 [[package]]
 name = "trackstorm-cli"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "clap",
  "image",
@@ -4764,7 +4764,7 @@ dependencies = [
 
 [[package]]
 name = "trackstorm-core"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "proptest",
  "serde",
@@ -4774,7 +4774,7 @@ dependencies = [
 
 [[package]]
 name = "trackstorm-git"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "serde_json",
  "tempfile",
@@ -4783,7 +4783,7 @@ dependencies = [
 
 [[package]]
 name = "trackstorm-i18n"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "serde",
  "toml",
@@ -4791,7 +4791,7 @@ dependencies = [
 
 [[package]]
 name = "trackstorm-image"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "image",
  "tempfile",
@@ -4813,7 +4813,7 @@ dependencies = [
 
 [[package]]
 name = "trackstorm-mcp"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "clap",
  "image",
@@ -4833,14 +4833,14 @@ dependencies = [
 
 [[package]]
 name = "trackstorm-sound"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "cpal",
 ]
 
 [[package]]
 name = "trackstorm-store"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "native-tls",
  "postgres",
@@ -4856,7 +4856,7 @@ dependencies = [
 
 [[package]]
 name = "trackstorm-text"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "trackstorm-core",
  "trackstorm-i18n",
@@ -4864,7 +4864,7 @@ dependencies = [
 
 [[package]]
 name = "trackstorm-versions"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "base64",
  "directories",

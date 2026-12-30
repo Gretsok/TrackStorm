@@ -6,6 +6,8 @@ change l'application elle-même est dans [son propre journal](../../CHANGELOG.fr
 
 ## [Non publié]
 
+## [0.1.0] - 2026-12-30
+
 ### Ajouts
 
 - **Première version du lanceur.** On le télécharge une fois : il installe TrackStorm, vérifie ce qu'il
@@ -14,4 +16,5 @@ change l'application elle-même est dans [son propre journal](../../CHANGELOG.fr
 - **`trackstorm-launcher`** liste, installe et retire les versions, choisit celle qui s'ouvre par défaut et
   met le lanceur lui-même à jour.
 
-[Non publié]: https://github.com/Gretsok/TrackStorm/commits/HEAD
+[Non publié]: https://github.com/Gretsok/TrackStorm/compare/launcher-v0.1.0...HEAD
+[0.1.0]: https://github.com/Gretsok/TrackStorm/releases/tag/launcher-v0.1.0

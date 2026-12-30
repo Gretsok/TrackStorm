@@ -147,7 +147,7 @@ finalité ont leur réponse à l'écran.
 - [x] Version 0.1.0 téléchargée et lancée depuis GitHub (Windows ; macOS et Linux jamais essayés à la main)
 - [x] Lanceur et mises à jour proposées dans la fenêtre (`docs/lanceur.md`)
 - [x] Mise à jour jouée en vrai sous Windows, contre un serveur local qui imite GitHub : application, puis lanceur
-- [ ] Clé de signature des versions, avant de publier le premier lanceur (CONTRIBUTING, « Signature des versions »)
+- [x] Clé de signature des versions, en place avant le premier lanceur (CONTRIBUTING, « Signature des versions »)
 - [ ] Une mise à jour téléchargée depuis GitHub, sur chaque système : possible une fois le lanceur publié
 - [ ] Versions signées (Windows, macOS)
 

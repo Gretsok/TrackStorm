@@ -6,6 +6,8 @@ Every change that matters to TrackStorm users, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-30
+
 ### Added
 
 - **A project can have a shared plan.** A new "Plan" tab holds one text for everyone: where the project
@@ -85,6 +87,7 @@ Every change that matters to TrackStorm users, newest first. The format follows
   history.
 - **A command line** for the same gestures, and for copies and restores of a project.
 
-[Unreleased]: https://github.com/Gretsok/TrackStorm/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/Gretsok/TrackStorm/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Gretsok/TrackStorm/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/Gretsok/TrackStorm/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Gretsok/TrackStorm/releases/tag/v0.1.0

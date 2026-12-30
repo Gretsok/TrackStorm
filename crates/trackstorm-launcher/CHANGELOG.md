@@ -5,6 +5,8 @@ itself are in [its own changelog](../../CHANGELOG.md). French version: [CHANGELO
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-30
+
 ### Added
 
 - **First version of the launcher.** You download it once: it installs TrackStorm, verifies what it
@@ -13,4 +15,5 @@ itself are in [its own changelog](../../CHANGELOG.md). French version: [CHANGELO
 - **`trackstorm-launcher`** lists, installs and removes versions, chooses the one opened by default and
   updates the launcher itself.
 
-[Unreleased]: https://github.com/Gretsok/TrackStorm/commits/HEAD
+[Unreleased]: https://github.com/Gretsok/TrackStorm/compare/launcher-v0.1.0...HEAD
+[0.1.0]: https://github.com/Gretsok/TrackStorm/releases/tag/launcher-v0.1.0
